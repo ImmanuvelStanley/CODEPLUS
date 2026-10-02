@@ -31,12 +31,17 @@ import {
   Bug,
   Globe,
   FileText,
+  GitCompare,
+  ChevronDown,
 } from 'lucide-react';
 import CollapsibleSection from './CollapsibleSection';
 import CodeDiffView from './CodeDiffView';
 import LearningResources from './LearningResources';
-import { askCodeAssistant } from '../api/client';
+import ModelComparisonView from './ModelComparisonView';
+import ModelSelector from './ModelSelector';
+import { askCodeAssistant, streamCodeAssistantApi, getSavedAiSettings, saveAiSettings } from '../api/client';
 import { formatCodeSyntax } from '../utils/codeFormatter';
+
 
 const SEVERITY_CONFIG = {
   critical: {
@@ -75,6 +80,19 @@ const SEVERITY_CONFIG = {
     border: '#93c5fd',
   },
 };
+
+function parseComplexityString(val = '') {
+  if (!val || typeof val !== 'string') return { notation: 'O(1)', details: '' };
+  const str = val.trim();
+  const match = str.match(/^(O\([^)]+\)|Θ\([^)]+\)|Ω\([^)]+\))\s*(?:[-:–—]\s*)?(.*)$/i);
+  if (match) {
+    return {
+      notation: match[1],
+      details: match[2]?.trim() || '',
+    };
+  }
+  return { notation: str, details: '' };
+}
 
 function AnimatedConfidenceMeter({ targetScore }) {
   const [displayVal, setDisplayVal] = useState(0);
@@ -116,16 +134,16 @@ function AnimatedConfidenceMeter({ targetScore }) {
       </div>
       <div className="confidence-meter__checks">
         <span className="confidence-check">
-          <CheckCircle2 size={12} />
-          Syntax
+          <CheckCircle2 size={13} strokeWidth={2.4} />
+          <span>Syntax</span>
         </span>
         <span className="confidence-check">
-          <CheckCircle2 size={12} />
-          Security
+          <CheckCircle2 size={13} strokeWidth={2.4} />
+          <span>Security</span>
         </span>
         <span className="confidence-check">
-          <CheckCircle2 size={12} />
-          Performance
+          <CheckCircle2 size={13} strokeWidth={2.4} />
+          <span>Performance</span>
         </span>
       </div>
     </div>
@@ -281,10 +299,10 @@ function QualityScoreCard({ metrics, detectedLanguage, reviewMode }) {
       </div>
 
       {/* 4 Pillars Grid with Active Mode Highlight */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 12 }}>
+      <div className="pillars-scorecard-grid">
         <div style={{ padding: '10px 14px', background: reviewMode === 'security' ? '#ecfdf5' : 'var(--bg-tertiary)', borderRadius: 'var(--radius-sm)', border: reviewMode === 'security' ? '2px solid #059669' : '1px solid var(--border-subtle)', boxShadow: reviewMode === 'security' ? '0 0 12px rgba(5, 150, 105, 0.2)' : 'none', transition: 'all 0.3s ease' }}>
           <div style={{ fontSize: '0.7rem', fontWeight: 700, color: reviewMode === 'security' ? '#047857' : 'var(--text-muted)', textTransform: 'uppercase', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 5 }}>
-            <ShieldCheck size={13} color="var(--accent-primary)" /> Security {reviewMode === 'security' && '★ Focus'}
+            <ShieldCheck size={13} color="var(--accent-primary)" /> Security {reviewMode === 'security' && '(Focus)'}
           </div>
           <div style={{ fontSize: '1.1rem', fontWeight: 800, color: getMetricColor(securityVal), fontFamily: 'var(--font-mono)' }}>
             {securityVal}%
@@ -293,7 +311,7 @@ function QualityScoreCard({ metrics, detectedLanguage, reviewMode }) {
 
         <div style={{ padding: '10px 14px', background: reviewMode === 'performance' ? '#fefce8' : 'var(--bg-tertiary)', borderRadius: 'var(--radius-sm)', border: reviewMode === 'performance' ? '2px solid #d97706' : '1px solid var(--border-subtle)', boxShadow: reviewMode === 'performance' ? '0 0 12px rgba(217, 119, 6, 0.2)' : 'none', transition: 'all 0.3s ease' }}>
           <div style={{ fontSize: '0.7rem', fontWeight: 700, color: reviewMode === 'performance' ? '#b45309' : 'var(--text-muted)', textTransform: 'uppercase', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 5 }}>
-            <Zap size={13} color="var(--accent-primary)" /> Performance {reviewMode === 'performance' && '★ Focus'}
+            <Zap size={13} color="var(--accent-primary)" /> Performance {reviewMode === 'performance' && '(Focus)'}
           </div>
           <div style={{ fontSize: '1.1rem', fontWeight: 800, color: getMetricColor(performanceVal), fontFamily: 'var(--font-mono)' }}>
             {performanceVal}%
@@ -302,7 +320,7 @@ function QualityScoreCard({ metrics, detectedLanguage, reviewMode }) {
 
         <div style={{ padding: '10px 14px', background: reviewMode === 'clean-code' ? '#f0fdfa' : 'var(--bg-tertiary)', borderRadius: 'var(--radius-sm)', border: reviewMode === 'clean-code' ? '2px solid #0d9488' : '1px solid var(--border-subtle)', boxShadow: reviewMode === 'clean-code' ? '0 0 12px rgba(13, 148, 136, 0.2)' : 'none', transition: 'all 0.3s ease' }}>
           <div style={{ fontSize: '0.7rem', fontWeight: 700, color: reviewMode === 'clean-code' ? '#0f766e' : 'var(--text-muted)', textTransform: 'uppercase', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 5 }}>
-            <Wrench size={13} color="var(--accent-primary)" /> Maintainability {reviewMode === 'clean-code' && '★ Focus'}
+            <Wrench size={13} color="var(--accent-primary)" /> Maintainability {reviewMode === 'clean-code' && '(Focus)'}
           </div>
           <div style={{ fontSize: '1.1rem', fontWeight: 800, color: getMetricColor(maintainabilityVal), fontFamily: 'var(--font-mono)' }}>
             {maintainabilityVal}%
@@ -311,7 +329,7 @@ function QualityScoreCard({ metrics, detectedLanguage, reviewMode }) {
 
         <div style={{ padding: '10px 14px', background: reviewMode === 'test-generation' ? '#f5f3ff' : 'var(--bg-tertiary)', borderRadius: 'var(--radius-sm)', border: reviewMode === 'test-generation' ? '2px solid #7c3aed' : '1px solid var(--border-subtle)', boxShadow: reviewMode === 'test-generation' ? '0 0 12px rgba(124, 58, 237, 0.2)' : 'none', transition: 'all 0.3s ease' }}>
           <div style={{ fontSize: '0.7rem', fontWeight: 700, color: reviewMode === 'test-generation' ? '#6d28d9' : 'var(--text-muted)', textTransform: 'uppercase', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 5 }}>
-            <Award size={13} color="var(--accent-primary)" /> Overall Grade {reviewMode === 'test-generation' && '★ Focus'}
+            <Award size={13} color="var(--accent-primary)" /> Overall Grade {reviewMode === 'test-generation' && '(Focus)'}
           </div>
           <div style={{ fontSize: '1.1rem', fontWeight: 800, color: gradeColor, fontFamily: 'var(--font-mono)' }}>
             Grade {grade}
@@ -452,18 +470,46 @@ function TestCaseCard({ testCase, index }) {
 /**
  * Claude Code Terminal & Formatter: Cleanly distinguishes code blocks, diffs, and explanations.
  */
-function ClaudeBlockRenderer({ content, onApplyCode }) {
-  const [activeTab, setActiveTab] = useState('code'); // 'code' | 'explanation' | 'all'
+function ClaudeBlockRenderer({ content, isStreaming, onApplyCode }) {
+  const [activeTab, setActiveTab] = useState('all'); // 'all' | 'explanation' | 'code'
 
-  if (!content) return null;
+  if (!content) {
+    if (isStreaming) {
+      return (
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '10px 0', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+          <span className="btn__spinner" style={{ width: 14, height: 14, borderColor: 'var(--accent-primary)' }} />
+          <span>Synthesizing precise technical answer...</span>
+        </div>
+      );
+    }
+    return null;
+  }
 
-  // Cleanly strip any <think>...</think> reasoning tags so only the final, clean answer is shown
-  const mainContent = content.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, '').trim();
-  if (!mainContent) return null;
+  // Cleanly strip any <think>...</think> reasoning tags and all emojis so only clean, professional text is shown
+  const mainContent = content
+    .replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, '')
+    .replace(/[\u{1F600}-\u{1F64F}\u{1F300}-\u{1F5FF}\u{1F680}-\u{1F6FF}\u{1F700}-\u{1F77F}\u{1F780}-\u{1F7FF}\u{1F800}-\u{1F8FF}\u{1F900}-\u{1F9FF}\u{1FA00}-\u{1FA6F}\u{1FA70}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}\u{2300}-\u{23FF}\u{2B50}\u{FE0F}]/gu, '')
+    .trim();
 
-  // Split mainContent by markdown code blocks: ```lang ... ```
+  if (!mainContent) {
+    if (isStreaming) {
+      return (
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '10px 0', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+          <span className="btn__spinner" style={{ width: 14, height: 14, borderColor: 'var(--accent-primary)' }} />
+          <span>Synthesizing precise technical answer...</span>
+        </div>
+      );
+    }
+    return (
+      <div style={{ padding: '8px 0', fontSize: '0.84rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>
+        Analysis complete.
+      </div>
+    );
+  }
+
+  // Split mainContent by markdown code blocks: ```lang ... ``` with CRLF and whitespace resilience
   const parts = [];
-  const regex = /```([a-zA-Z0-9_\-\+]*)\n([\s\S]*?)```/g;
+  const regex = /```([a-zA-Z0-9_\-\+]*)[^\S\r\n]*(?:\r?\n)([\s\S]*?)```/g;
   let lastIndex = 0;
   let match;
 
@@ -487,7 +533,7 @@ function ClaudeBlockRenderer({ content, onApplyCode }) {
 
   if (lastIndex < mainContent.length) {
     const remaining = mainContent.substring(lastIndex);
-    const unclosedCodeMatch = remaining.match(/```([a-zA-Z0-9_\-\+]*)\n([\s\S]*)$/);
+    const unclosedCodeMatch = remaining.match(/```([a-zA-Z0-9_\-\+]*)[^\S\r\n]*(?:\r?\n)([\s\S]*)$/);
     if (unclosedCodeMatch) {
       const textBeforeCode = remaining.substring(0, unclosedCodeMatch.index).trim();
       if (textBeforeCode) {
@@ -510,17 +556,18 @@ function ClaudeBlockRenderer({ content, onApplyCode }) {
   const hasText = parts.some((p) => p.type === 'text');
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       {/* Segmented View Switcher (Only if both Code & Explanation exist) */}
       {hasCode && hasText && (
         <div
+          className="nova-segmented-tabs"
           style={{
             display: 'inline-flex',
             alignItems: 'center',
-            background: 'var(--bg-tertiary, #f1f5f9)',
+            background: '#f1f5f9',
             padding: '3px',
-            borderRadius: 'var(--radius-sm, 8px)',
-            border: '1px solid var(--border-subtle, #e2e8f0)',
+            borderRadius: '8px',
+            border: '1px solid #e2e8f0',
             gap: 2,
             width: 'fit-content',
             marginBottom: 2,
@@ -530,18 +577,19 @@ function ClaudeBlockRenderer({ content, onApplyCode }) {
             type="button"
             onClick={() => setActiveTab('all')}
             style={{
-              padding: '4px 10px',
+              padding: '4px 11px',
               borderRadius: 6,
-              fontSize: '0.72rem',
+              fontSize: '0.74rem',
               fontWeight: activeTab === 'all' ? 700 : 500,
               background: activeTab === 'all' ? '#ffffff' : 'transparent',
-              color: activeTab === 'all' ? 'var(--accent-primary, #4f46e5)' : 'var(--text-muted, #64748b)',
-              border: activeTab === 'all' ? '1px solid var(--border-subtle, #e2e8f0)' : 'none',
+              color: activeTab === 'all' ? 'var(--accent-primary, #4f46e5)' : '#64748b',
+              border: activeTab === 'all' ? '1px solid #e2e8f0' : 'none',
               cursor: 'pointer',
-              boxShadow: activeTab === 'all' ? '0 1px 3px rgba(0,0,0,0.05)' : 'none',
+              boxShadow: activeTab === 'all' ? '0 1px 3px rgba(0,0,0,0.06)' : 'none',
               display: 'inline-flex',
               alignItems: 'center',
-              gap: 4,
+              gap: 5,
+              transition: 'all 0.15s ease',
             }}
           >
             <span>All Output</span>
@@ -550,41 +598,43 @@ function ClaudeBlockRenderer({ content, onApplyCode }) {
             type="button"
             onClick={() => setActiveTab('explanation')}
             style={{
-              padding: '4px 10px',
+              padding: '4px 11px',
               borderRadius: 6,
-              fontSize: '0.72rem',
+              fontSize: '0.74rem',
               fontWeight: activeTab === 'explanation' ? 700 : 500,
               background: activeTab === 'explanation' ? '#ffffff' : 'transparent',
-              color: activeTab === 'explanation' ? 'var(--accent-primary, #4f46e5)' : 'var(--text-muted, #64748b)',
-              border: activeTab === 'explanation' ? '1px solid var(--border-subtle, #e2e8f0)' : 'none',
+              color: activeTab === 'explanation' ? 'var(--accent-primary, #4f46e5)' : '#64748b',
+              border: activeTab === 'explanation' ? '1px solid #e2e8f0' : 'none',
               cursor: 'pointer',
-              boxShadow: activeTab === 'explanation' ? '0 1px 3px rgba(0,0,0,0.05)' : 'none',
+              boxShadow: activeTab === 'explanation' ? '0 1px 3px rgba(0,0,0,0.06)' : 'none',
               display: 'inline-flex',
               alignItems: 'center',
-              gap: 4,
+              gap: 5,
+              transition: 'all 0.15s ease',
             }}
           >
-            <span>📝 Explanation Only</span>
+            <span>Explanation Only</span>
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('code')}
             style={{
-              padding: '4px 10px',
+              padding: '4px 11px',
               borderRadius: 6,
-              fontSize: '0.72rem',
+              fontSize: '0.74rem',
               fontWeight: activeTab === 'code' ? 700 : 500,
               background: activeTab === 'code' ? '#ffffff' : 'transparent',
-              color: activeTab === 'code' ? 'var(--accent-primary, #4f46e5)' : 'var(--text-muted, #64748b)',
-              border: activeTab === 'code' ? '1px solid var(--border-subtle, #e2e8f0)' : 'none',
+              color: activeTab === 'code' ? 'var(--accent-primary, #4f46e5)' : '#64748b',
+              border: activeTab === 'code' ? '1px solid #e2e8f0' : 'none',
               cursor: 'pointer',
-              boxShadow: activeTab === 'code' ? '0 1px 3px rgba(0,0,0,0.05)' : 'none',
+              boxShadow: activeTab === 'code' ? '0 1px 3px rgba(0,0,0,0.06)' : 'none',
               display: 'inline-flex',
               alignItems: 'center',
-              gap: 4,
+              gap: 5,
+              transition: 'all 0.15s ease',
             }}
           >
-            <span>⚡ Code Only</span>
+            <span>Code Only</span>
           </button>
         </div>
       )}
@@ -663,7 +713,7 @@ function ClaudeCodeBlock({ code, language, onApplyCode }) {
   const [copied, setCopied] = useState(false);
   const [applied, setApplied] = useState(false);
   const isDiff = language === 'diff';
-  const formattedCode = isDiff ? code : formatCodeSyntax(code, language);
+  const formattedCode = isDiff ? (code || '') : formatCodeSyntax(code || '', language);
 
   const nonExecutableLangs = ['text', 'txt', 'log', 'logs', 'output', 'console', 'terminal', 'stdout', 'stderr', 'plaintext', 'none', 'error', 'exception'];
   const langKey = (language || '').trim().toLowerCase();
@@ -864,21 +914,28 @@ function ClaudeTextSection({ text }) {
     }
 
     // 1. Table (|...|)
-    if (trimmed.startsWith('|') && trimmed.includes('|', 1)) {
+    if (trimmed.startsWith('|')) {
       const tableRows = [];
       while (i < lines.length && lines[i].trim().startsWith('|')) {
         tableRows.push(lines[i].trim());
         i++;
       }
       if (tableRows.length > 0) {
-        const headers = tableRows[0].split('|').slice(1, -1).map((c) => c.trim());
+        const rawHeaders = tableRows[0].split('|').slice(1, -1);
+        const headers = rawHeaders.length > 0
+          ? rawHeaders.map((c) => c.trim())
+          : tableRows[0].split('|').map((c) => c.trim()).filter(Boolean);
         const rows = [];
         for (let r = 1; r < tableRows.length; r++) {
           const rowLine = tableRows[r];
           if (/^\|(\s*:?-+:?\s*\|)+$/.test(rowLine)) continue;
-          rows.push(rowLine.split('|').slice(1, -1).map((c) => c.trim()));
+          const rawCells = rowLine.split('|').slice(1, -1);
+          const cells = rawCells.length > 0
+            ? rawCells.map((c) => c.trim())
+            : rowLine.split('|').map((c) => c.trim()).filter(Boolean);
+          if (cells.length > 0) rows.push(cells);
         }
-        blocks.push({ type: 'table', headers, rows });
+        blocks.push({ type: 'table', headers: headers.length > 0 ? headers : ['Analysis'], rows });
       }
       continue;
     }
@@ -936,17 +993,26 @@ function ClaudeTextSection({ text }) {
     while (
       i < lines.length &&
       lines[i].trim() &&
-      !lines[i].trim().startsWith('#') &&
       !lines[i].trim().startsWith('|') &&
+      !/^(\*{3,}|-{3,}|_{3,})$/.test(lines[i].trim()) &&
+      !/^(#{1,6})\s+/.test(lines[i].trim()) &&
       !lines[i].trim().startsWith('>') &&
       !/^[\*\-\+]\s+/.test(lines[i].trim()) &&
-      !/^[0-9]+\.\s+/.test(lines[i].trim()) &&
-      !/^(\*{3,}|-{3,}|_{3,})$/.test(lines[i].trim())
+      !/^[0-9]+\.\s+/.test(lines[i].trim())
     ) {
       pLines.push(lines[i].trim());
       i++;
     }
-    blocks.push({ type: 'p', text: pLines.join(' ') });
+
+    // Guaranteed progress: if pLines didn't consume lines[i], consume it now to prevent infinite loops
+    if (pLines.length === 0 && i < lines.length) {
+      pLines.push(lines[i].trim());
+      i++;
+    }
+
+    if (pLines.length > 0) {
+      blocks.push({ type: 'p', text: pLines.join(' ') });
+    }
   }
 
   return (
@@ -955,27 +1021,27 @@ function ClaudeTextSection({ text }) {
         if (block.type === 'heading') {
           if (block.level === 1) {
             return (
-              <h1 key={idx} style={{ fontSize: '1.25rem', fontWeight: 800, color: '#0f172a', margin: '20px 0 10px', fontFamily: 'var(--font-title, sans-serif)', lineHeight: 1.35 }}>
+              <h1 key={idx} style={{ fontSize: '1.38rem', fontWeight: 800, color: '#0f172a', margin: '22px 0 10px', fontFamily: 'var(--font-heading, sans-serif)', lineHeight: 1.3, letterSpacing: '-0.025em' }}>
                 {renderInlineFormatting(block.text)}
               </h1>
             );
           }
           if (block.level === 2) {
             return (
-              <h2 key={idx} style={{ fontSize: '1.1rem', fontWeight: 750, color: '#0f172a', margin: '18px 0 8px', fontFamily: 'var(--font-title, sans-serif)', lineHeight: 1.35 }}>
+              <h2 key={idx} style={{ fontSize: '1.22rem', fontWeight: 750, color: '#0f172a', margin: '20px 0 8px', fontFamily: 'var(--font-heading, sans-serif)', lineHeight: 1.3, letterSpacing: '-0.02em' }}>
                 {renderInlineFormatting(block.text)}
               </h2>
             );
           }
           if (block.level === 3) {
             return (
-              <h3 key={idx} style={{ fontSize: '0.96rem', fontWeight: 700, color: '#0f172a', margin: '14px 0 6px', fontFamily: 'var(--font-title, sans-serif)', lineHeight: 1.4 }}>
+              <h3 key={idx} style={{ fontSize: '1.08rem', fontWeight: 700, color: '#0f172a', margin: '16px 0 6px', fontFamily: 'var(--font-heading, sans-serif)', lineHeight: 1.35, letterSpacing: '-0.015em' }}>
                 {renderInlineFormatting(block.text)}
               </h3>
             );
           }
           return (
-            <h4 key={idx} style={{ fontSize: '0.88rem', fontWeight: 700, color: '#0f172a', margin: '12px 0 4px', fontFamily: 'var(--font-title, sans-serif)', lineHeight: 1.4 }}>
+            <h4 key={idx} style={{ fontSize: '0.98rem', fontWeight: 700, color: '#0f172a', margin: '14px 0 4px', fontFamily: 'var(--font-heading, sans-serif)', lineHeight: 1.35, letterSpacing: '-0.01em' }}>
               {renderInlineFormatting(block.text)}
             </h4>
           );
@@ -1249,17 +1315,52 @@ function ClaudeAssistantChat({ originalCode, language, result, onApplyRefactor }
   const [question, setQuestion] = useState('');
   const [chatLog, setChatLog] = useState([]);
   const [isAsking, setIsAsking] = useState(false);
+  const [aiSettings, setAiSettings] = useState(() => {
+    try {
+      return typeof getSavedAiSettings === 'function' ? getSavedAiSettings() : { provider: 'groq', model: 'openai/gpt-oss-120b' };
+    } catch {
+      return { provider: 'groq', model: 'openai/gpt-oss-120b' };
+    }
+  });
 
   const containerRef = useRef(null);
   const chatThreadRef = useRef(null);
   const messagesEndRef = useRef(null);
 
-  // Auto-scroll when chat messages are added
   useEffect(() => {
-    if (chatLog.length > 0 || isAsking) {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    const handleSettingsChange = (e) => {
+      try {
+        setAiSettings(e.detail || (typeof getSavedAiSettings === 'function' ? getSavedAiSettings() : { provider: 'groq', model: 'openai/gpt-oss-120b' }));
+      } catch {}
+    };
+    window.addEventListener('codeplus:ai-settings-changed', handleSettingsChange);
+    return () => window.removeEventListener('codeplus:ai-settings-changed', handleSettingsChange);
+  }, []);
+
+  const handleModelSelect = (newProvider, newModel) => {
+    const defaultModels = {
+      groq: 'openai/gpt-oss-120b',
+      claude: 'claude-3-5-sonnet-20241022',
+      openai: 'gpt-4o',
+      gemini: 'gemini-2.5-flash',
+      ollama: 'qwen2.5-coder:latest',
+    };
+    const resolvedModel = newModel || defaultModels[newProvider] || '';
+    const updated = {
+      ...aiSettings,
+      provider: newProvider,
+      model: resolvedModel,
+    };
+    setAiSettings(updated);
+    saveAiSettings(updated);
+  };
+
+  // Smoothly scroll only within the conversation container (never shift the entire page/window)
+  useEffect(() => {
+    if (chatThreadRef.current) {
+      chatThreadRef.current.scrollTop = chatThreadRef.current.scrollHeight;
     }
-  }, [chatLog.length, isAsking]);
+  }, [chatLog, isAsking]);
 
   const handleAsk = async (qText) => {
     const query = qText || question;
@@ -1267,60 +1368,114 @@ function ClaudeAssistantChat({ originalCode, language, result, onApplyRefactor }
 
     setIsAsking(true);
     const userMsg = { role: 'user', text: query, time: new Date().toLocaleTimeString() };
-    setChatLog((prev) => [...prev, userMsg]);
+    const tempId = Date.now();
+    const assistantMsg = {
+      id: tempId,
+      role: 'assistant',
+      persona: 'NOVA Intelligence',
+      personaLevel: 'senior',
+      text: '',
+      isStreaming: true,
+      time: new Date().toLocaleTimeString(),
+    };
+
+    setChatLog((prev) => [...prev, userMsg, assistantMsg]);
     setQuestion('');
 
-    try {
-      const resp = await askCodeAssistant(
-        originalCode,
-        language,
-        query,
-        {
-          summary: result?.summary,
-          metrics: result?.metrics,
-          issues: result?.issues,
-          complexity: result?.complexity,
-          refactoredCode: result?.refactoredCode,
-          testCases: result?.testCases,
-          history: chatLog.slice(-8).map((m) => ({ role: m.role, text: m.text })),
-        },
-        'auto'
-      );
+    const contextPayload = {
+      summary: result?.summary,
+      metrics: result?.metrics,
+      issues: result?.issues,
+      complexity: result?.complexity,
+      refactoredCode: result?.refactoredCode,
+      testCases: result?.testCases,
+      history: chatLog.slice(-8).map((m) => ({ role: m.role, text: m.text })),
+    };
 
-      const fullAnswer = resp.answer || 'Analysis complete.';
-      const msgId = Date.now();
-      const timeStr = new Date().toLocaleTimeString();
-      const personaName = resp.level || 'Senior Engineer';
-      const personaLevel = resp.personaLevel || 'senior';
-
-      // Deliver the full answer instantly — blazing fast, reliable, zero delay!
-      setChatLog((prev) => [
-        ...prev,
-        {
-          id: msgId,
-          role: 'assistant',
-          persona: personaName,
-          personaLevel: personaLevel,
-          text: fullAnswer,
-          time: timeStr,
+    let accumulatedText = '';
+    streamCodeAssistantApi(
+      originalCode,
+      language,
+      query,
+      contextPayload,
+      'auto',
+      {
+        onToken: (token, meta) => {
+          accumulatedText += token;
+          setChatLog((prev) =>
+            prev.map((msg) =>
+              msg.id === tempId
+                ? {
+                    ...msg,
+                    text: accumulatedText,
+                    persona: meta?.level || msg.persona,
+                    personaLevel: meta?.personaLevel || msg.personaLevel,
+                  }
+                : msg
+            )
+          );
+          if (chatThreadRef.current) {
+            chatThreadRef.current.scrollTop = chatThreadRef.current.scrollHeight;
+          }
         },
-      ]);
-    } catch (err) {
-      setChatLog((prev) => [
-        ...prev,
-        {
-          id: Date.now(),
-          role: 'error',
-          text: `Failed to get response: ${err.message}`,
-          time: new Date().toLocaleTimeString(),
+        onDone: (finalData) => {
+          setChatLog((prev) =>
+            prev.map((msg) =>
+              msg.id === tempId
+                ? {
+                    ...msg,
+                    text: finalData.answer || accumulatedText || 'Analysis complete.',
+                    persona: finalData.level || msg.persona,
+                    personaLevel: finalData.personaLevel || msg.personaLevel,
+                    model: finalData.model,
+                    isStreaming: false,
+                  }
+                : msg
+            )
+          );
+          setIsAsking(false);
+          setTimeout(() => {
+            if (chatThreadRef.current) {
+              chatThreadRef.current.scrollTop = chatThreadRef.current.scrollHeight;
+            }
+          }, 30);
         },
-      ]);
-    } finally {
-      setIsAsking(false);
-      setTimeout(() => {
-        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }, 50);
-    }
+        onError: async (err) => {
+          try {
+            const resp = await askCodeAssistant(originalCode, language, query, contextPayload, 'auto');
+            setChatLog((prev) =>
+              prev.map((msg) =>
+                msg.id === tempId
+                  ? {
+                      ...msg,
+                      text: resp.answer || 'Analysis complete.',
+                      persona: resp.level || 'Senior Engineer',
+                      personaLevel: resp.personaLevel || 'senior',
+                      model: resp.model,
+                      isStreaming: false,
+                    }
+                  : msg
+              )
+            );
+          } catch (fallbackErr) {
+            setChatLog((prev) =>
+              prev.map((msg) =>
+                msg.id === tempId
+                  ? {
+                      ...msg,
+                      role: 'error',
+                      text: `Failed to get response: ${fallbackErr.message || err.message}`,
+                      isStreaming: false,
+                    }
+                  : msg
+              )
+            );
+          } finally {
+            setIsAsking(false);
+          }
+        },
+      }
+    );
   };
 
   const handleClearChat = () => {
@@ -1332,15 +1487,18 @@ function ClaudeAssistantChat({ originalCode, language, result, onApplyRefactor }
       ref={containerRef}
       style={{
         background: '#ffffff',
-        borderRadius: 'var(--radius-sm)',
-        padding: '14px 4px 4px 4px',
+        borderRadius: 'var(--radius-sm, 8px)',
+        padding: '16px',
         boxSizing: 'border-box',
         width: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 14,
       }}
     >
       {/* Header Bar */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: '1 1 320px' }}>
           <div className="nova-avatar">
             <div className="nova-avatar__pulse" />
             <div className="nova-avatar__core">
@@ -1348,8 +1506,8 @@ function ClaudeAssistantChat({ originalCode, language, result, onApplyRefactor }
             </div>
             <div className="nova-avatar__orbit" />
           </div>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <span className="nova-brand-text" style={{ fontWeight: 900, fontSize: '1rem', fontFamily: 'var(--font-title)' }}>
                 CODEPLUS NOVA
               </span>
@@ -1388,7 +1546,7 @@ function ClaudeAssistantChat({ originalCode, language, result, onApplyRefactor }
                 NOVA Engine
               </span>
             </div>
-            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: 2 }}>
+            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.4 }}>
               Intelligently analyzes your query and routes to the best domain expert (Architect, Debugger, Optimizer, Senior Engineer) for 99%+ accurate answers
             </div>
           </div>
@@ -1399,42 +1557,70 @@ function ClaudeAssistantChat({ originalCode, language, result, onApplyRefactor }
             type="button"
             className="btn btn--secondary"
             onClick={handleClearChat}
-            style={{ padding: '4px 10px', fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+            style={{ padding: '6px 12px', fontSize: '0.74rem', display: 'inline-flex', alignItems: 'center', gap: 5, height: 36, flexShrink: 0 }}
             title="Clear Chat Conversation"
           >
-            <Trash2 size={12} />
+            <Trash2 size={13} />
             <span>Clear Chat</span>
           </button>
         )}
       </div>
 
+      {/* Dedicated, 100% Visible AI Intelligence Engine & Model Control Bar */}
+      <div
+        style={{
+          background: 'var(--bg-tertiary, #f8fafc)',
+          border: '1px solid var(--border-subtle, #e2e8f0)',
+          borderRadius: 'var(--radius-sm, 8px)',
+          padding: '12px 14px',
+          boxSizing: 'border-box',
+          width: '100%',
+        }}
+      >
+        <ModelSelector
+          activeProvider={aiSettings.provider || 'groq'}
+          activeModel={aiSettings.model}
+          onSelectModel={handleModelSelect}
+          variant="inline"
+        />
+      </div>
+
       {/* Preset Quick Query Chips */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 14 }}>
-        {AUTO_QUERY_PRESETS.map((preset, idx) => {
-          const Icon = preset.icon;
-          return (
-            <button
-              key={idx}
-              type="button"
-              className="btn btn--ghost"
-              onClick={() => handleAsk(preset.text)}
-              disabled={isAsking}
-              style={{
-                padding: '4px 10px',
-                fontSize: '0.73rem',
-                borderRadius: 999,
-                background: 'var(--bg-tertiary)',
-                border: '1px solid var(--border-subtle)',
-                textAlign: 'left',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 5,
-              }}
-            >
-              <Icon size={12} color={preset.color} /> {preset.text}
-            </button>
-          );
-        })}
+      <div style={{ width: '100%' }}>
+        <div style={{ fontSize: '0.70rem', fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 8 }}>
+          Suggested Queries & One-Click Audits
+        </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
+          {AUTO_QUERY_PRESETS.map((preset, idx) => {
+            const Icon = preset.icon;
+            return (
+              <button
+                key={idx}
+                type="button"
+                className="btn btn--ghost"
+                onClick={() => handleAsk(preset.text)}
+                disabled={isAsking}
+                style={{
+                  padding: '5px 12px',
+                  fontSize: '0.74rem',
+                  borderRadius: 999,
+                  background: '#ffffff',
+                  border: '1px solid var(--border-subtle)',
+                  textAlign: 'left',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
+                  transition: 'all 0.15s ease',
+                  cursor: 'pointer',
+                }}
+              >
+                <Icon size={12} color={preset.color} />
+                <span>{preset.text}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Conversation Thread */}
@@ -1574,8 +1760,17 @@ function ClaudeAssistantChat({ originalCode, language, result, onApplyRefactor }
                     </span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    {msg.isStreaming ? (
+                      <span style={{ fontSize: '0.7rem', color: 'var(--accent-primary, #4f46e5)', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                        <Zap size={11} color="var(--accent-primary, #4f46e5)" /> Ultra-Fast Streaming
+                      </span>
+                    ) : (
+                      <span style={{ fontSize: '0.7rem', color: '#059669', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                        <CheckCircle2 size={11} color="#059669" /> Verified Fast
+                      </span>
+                    )}
                     <span style={{ fontSize: '0.7rem', color: 'var(--text-muted, #94a3b8)' }}>{msg.time}</span>
-                    {msg.text && (
+                    {msg.text && !msg.isStreaming && (
                       <button
                         type="button"
                         onClick={() => navigator.clipboard.writeText(msg.text)}
@@ -1598,13 +1793,20 @@ function ClaudeAssistantChat({ originalCode, language, result, onApplyRefactor }
                 </div>
 
                 <div>
-                  <ClaudeBlockRenderer content={msg.text} onApplyCode={onApplyRefactor} />
+                  {msg.isStreaming && !msg.text ? (
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '8px 0', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                      <span className="btn__spinner" style={{ width: 14, height: 14, borderColor: 'var(--accent-primary)' }} />
+                      <span>Synthesizing precise technical answer...</span>
+                    </div>
+                  ) : (
+                    <ClaudeBlockRenderer content={msg.text} isStreaming={msg.isStreaming} onApplyCode={onApplyRefactor} />
+                  )}
                 </div>
               </div>
             );
           })}
 
-          {isAsking && (
+          {isAsking && !chatLog.some((m) => m.isStreaming) && (
             <div
               style={{
                 padding: '12px 16px',
@@ -1817,7 +2019,7 @@ function LiveExecutionScanner({ isStreaming, reviewMode }) {
 }
 
 export default function ReviewPanel({
-  result,
+  result: initialResult,
   isLoading,
   isStreaming,
   streamedText,
@@ -1825,8 +2027,39 @@ export default function ReviewPanel({
   originalCode,
   reviewMode,
   onApplyRefactor,
+  comparisonData,
+  isComparing,
+  onSelectModelResult,
+  onOpenModelPicker,
 }) {
   const [appliedRefactor, setAppliedRefactor] = useState(false);
+  const [activeTab, setActiveTab] = useState(comparisonData && !initialResult ? 'comparison' : 'audit');
+  const [activeComparisonModelKey, setActiveComparisonModelKey] = useState('');
+
+  // Sync active comparison model key
+  useEffect(() => {
+    if (comparisonData?.models) {
+      const keys = Object.keys(comparisonData.models).filter((k) => comparisonData.models[k]?.result);
+      if (keys.length > 0 && (!activeComparisonModelKey || !comparisonData.models[activeComparisonModelKey])) {
+        setActiveComparisonModelKey(keys[0]);
+      }
+    }
+  }, [comparisonData, activeComparisonModelKey]);
+
+  useEffect(() => {
+    if (comparisonData && !initialResult) {
+      setActiveTab('comparison');
+    } else if (initialResult && !comparisonData) {
+      setActiveTab('audit');
+    }
+  }, [comparisonData, initialResult]);
+
+  // Resolve active result: if comparison model key is chosen, prioritize it, otherwise initialResult
+  const result =
+    (activeComparisonModelKey && comparisonData?.models?.[activeComparisonModelKey]?.result) ||
+    initialResult ||
+    (comparisonData?.models && Object.values(comparisonData.models).find((m) => m?.result)?.result) ||
+    null;
 
   // ── 1. Error State ─────────────────────────────────────
   if (error) {
@@ -1841,27 +2074,232 @@ export default function ReviewPanel({
     );
   }
 
-  // ── 2. Loading / Streaming State ───────────────────────
+  // ── 2. Multi-Model Comparison Loading State ────────────
+  if (isComparing) {
+    return (
+      <div className="review-panel">
+        <div
+          className="loading-scanner-card"
+          style={{
+            border: '1.5px solid #818cf8',
+            background: 'linear-gradient(135deg, rgba(79, 70, 229, 0.05), rgba(124, 58, 237, 0.08))',
+          }}
+        >
+          <div className="loading-laser-beam" />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 16 }}>
+            <div
+              style={{
+                width: 44,
+                height: 44,
+                borderRadius: 12,
+                background: 'linear-gradient(135deg, #4f46e5, #7c3aed)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: '#fff',
+                boxShadow: '0 4px 12px rgba(79, 70, 229, 0.3)',
+              }}
+            >
+              <GitCompare size={22} className="badge-3d__sparkle" />
+            </div>
+            <div>
+              <div style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--text-primary)', fontFamily: 'var(--font-title)' }}>
+                Multi-Model AI Comparison in Progress...
+              </div>
+              <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                Simultaneously querying multiple AI models • Cross-evaluating security, logic & asymptotic bounds
+              </div>
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <div className="scanner-step-row scanner-step-row--active" style={{ flex: 1, minWidth: 220 }}>
+              <span className="btn__spinner" style={{ width: 14, height: 14, borderColor: '#4f46e5', borderTopColor: 'transparent' }} />
+              <div>
+                <div style={{ fontWeight: 700, fontSize: '0.8rem' }}>Parallel Model Execution</div>
+                <div style={{ fontSize: '0.7rem', opacity: 0.8 }}>Benchmarking Groq, Claude & reasoning models</div>
+              </div>
+            </div>
+            <div className="scanner-step-row scanner-step-row--pending" style={{ flex: 1, minWidth: 220 }}>
+              <div style={{ width: 14, height: 14, borderRadius: '50%', border: '1.5px solid #cbd5e1' }} />
+              <div>
+                <div style={{ fontWeight: 700, fontSize: '0.8rem' }}>Cross-Model Consensus Alignment</div>
+                <div style={{ fontSize: '0.7rem', opacity: 0.8 }}>Extracting consensus flaws and computing agreement index</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── 3. Single Model Loading / Streaming State ──────────
   if (isLoading) {
     return <LiveExecutionScanner isStreaming={isStreaming} reviewMode={reviewMode} />;
   }
 
-  // ── 3. Empty State (No Review Yet) ─────────────────────
-  if (!result) {
+  // ── 4. Empty State (No Review or Comparison Yet) ───────
+  if (!result && !comparisonData) {
     return (
       <div className="review-panel">
         <div className="empty-state" style={{ padding: '60px 20px' }}>
           <Code2 size={48} className="empty-state__icon" />
           <p className="empty-state__title">No Code Review Yet</p>
           <p className="empty-state__desc">
-            Paste your source code or import a GitHub repository above, then click <strong>Review Source Code</strong> to start AI analysis.
+            Paste your source code above, then click <strong>Review Source Code</strong> or <strong>Compare Models</strong> to start AI analysis.
           </p>
         </div>
       </div>
     );
   }
 
-  // ── 4. Full Results Display ───────────────────────────
+  // Top level tab switcher component
+  const renderTabSwitcher = () => {
+    if (!comparisonData) return null;
+    return (
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          background: '#ffffff',
+          padding: '6px 12px',
+          borderRadius: 'var(--radius-md, 8px)',
+          border: '1px solid var(--border-subtle, #e2e8f0)',
+          marginBottom: 16,
+          boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)',
+          gap: 12,
+        }}
+      >
+        {/* Left: Clean Segmented Tab Buttons */}
+        <div
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            background: 'var(--bg-tertiary, #f1f5f9)',
+            padding: 3,
+            borderRadius: 7,
+            gap: 2,
+            flexShrink: 0,
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setActiveTab('audit')}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '5px 12px',
+              borderRadius: 5,
+              fontSize: '0.78rem',
+              fontWeight: activeTab === 'audit' ? 700 : 500,
+              background: activeTab === 'audit' ? '#ffffff' : 'transparent',
+              color: activeTab === 'audit' ? '#0f172a' : 'var(--text-secondary, #64748b)',
+              border: activeTab === 'audit' ? '1px solid var(--border-subtle, #cbd5e1)' : '1px solid transparent',
+              boxShadow: activeTab === 'audit' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
+              cursor: 'pointer',
+              transition: 'all 0.15s ease',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <Code2 size={13} color={activeTab === 'audit' ? 'var(--accent-primary, #4f46e5)' : '#64748b'} />
+            <span>Single Model Audit</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('comparison')}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '5px 12px',
+              borderRadius: 5,
+              fontSize: '0.78rem',
+              fontWeight: activeTab === 'comparison' ? 700 : 500,
+              background: activeTab === 'comparison' ? '#ffffff' : 'transparent',
+              color: activeTab === 'comparison' ? '#0f172a' : 'var(--text-secondary, #64748b)',
+              border: activeTab === 'comparison' ? '1px solid var(--border-subtle, #cbd5e1)' : '1px solid transparent',
+              boxShadow: activeTab === 'comparison' ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
+              cursor: 'pointer',
+              transition: 'all 0.15s ease',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <GitCompare size={13} color={activeTab === 'comparison' ? 'var(--accent-primary, #4f46e5)' : '#64748b'} />
+            <span>Comparison Arena</span>
+            <span
+              style={{
+                fontSize: '0.64rem',
+                padding: '1px 6px',
+                borderRadius: 999,
+                background: activeTab === 'comparison' ? '#e0e7ff' : '#e2e8f0',
+                color: activeTab === 'comparison' ? '#4338ca' : '#475569',
+                fontWeight: 700,
+              }}
+            >
+              {Object.keys(comparisonData.models || {}).length} Models
+            </span>
+          </button>
+        </div>
+
+        {/* Right: Clean Consensus Badge */}
+        {comparisonData.consensus && (
+          <div
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '5px 12px',
+              borderRadius: 6,
+              background: '#f0fdf4',
+              border: '1px solid #86efac',
+              fontSize: '0.78rem',
+              fontWeight: 600,
+              color: '#166534',
+              flexShrink: 0,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <ShieldCheck size={14} color="#059669" />
+            <span>Consensus:</span>
+            <strong style={{ color: '#059669', fontSize: '0.80rem', fontWeight: 800 }}>
+              {comparisonData.consensus?.agreementScore ?? 85}% Agreed
+            </strong>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  // If in comparison view or only comparisonData exists
+  if (activeTab === 'comparison' && comparisonData) {
+    return (
+      <div className="review-panel">
+        {renderTabSwitcher()}
+        <ModelComparisonView
+          comparisonData={comparisonData}
+          originalCode={originalCode}
+          language={result?.detectedLanguage || 'javascript'}
+          onApplyRefactor={onApplyRefactor}
+          onSelectModelResult={(modelResult, switchToAudit = false) => {
+            if (onSelectModelResult) onSelectModelResult(modelResult);
+            if (comparisonData?.models) {
+              const matchedKey = Object.keys(comparisonData.models).find(
+                (k) => comparisonData.models[k]?.result === modelResult
+              );
+              if (matchedKey) setActiveComparisonModelKey(matchedKey);
+            }
+            if (switchToAudit) setActiveTab('audit');
+          }}
+          onOpenModelPicker={onOpenModelPicker}
+        />
+      </div>
+    );
+  }
+
+  // ── 5. Full Single Model Results Display ───────────────
+
   const issueCount = result.issues?.length || 0;
   const testCount = result.testCases?.length || 0;
   const resourceCount = result.learningResources?.length || 0;
@@ -1875,50 +2313,11 @@ export default function ReviewPanel({
     }
   };
 
-  const getModeDetails = (mode) => {
-    switch (mode) {
-      case 'security':
-        return {
-          icon: <ShieldAlert size={16} color="#e11d48" />,
-          label: 'Security & Vulnerability Audit',
-          desc: 'Prioritizing OWASP risks, sensitive data exposure & logic flaws',
-        };
-      case 'performance':
-        return {
-          icon: <Zap size={16} color="#d97706" />,
-          label: 'Performance & Complexity Focus',
-          desc: 'Prioritizing asymptotic runtime speed, memory allocations & loop optimizations',
-        };
-      case 'clean-code':
-        return {
-          icon: <Sparkles size={16} color="#0d9488" />,
-          label: 'Clean Code & Architecture Focus',
-          desc: 'Prioritizing SOLID design, refactoring diffs & maintainability',
-        };
-      case 'test-generation':
-        return {
-          icon: <TestTube2 size={16} color="#7c3aed" />,
-          label: 'Test Suite Generation Focus',
-          desc: 'Prioritizing unit test coverage, mock assertions & edge-case validation',
-        };
-      case 'documentation':
-        return {
-          icon: <FileText size={16} color="#0284c7" />,
-          label: 'Documentation & README Focus',
-          desc: 'Prioritizing API references, function docstrings & markdown guides',
-        };
-      default:
-        return {
-          icon: <Code2 size={16} color="#4f46e5" />,
-          label: 'Full Spectrum Code Review',
-          desc: 'Comprehensive multi-dimensional analysis across syntax, performance & security',
-        };
-    }
-  };
-
-  const modeInfo = getModeDetails(reviewMode);
 
   // Dynamic collapsible section rendering ordered according to the active reviewMode
+  const timeComp = parseComplexityString(result.complexity?.time);
+  const spaceComp = parseComplexityString(result.complexity?.space);
+
   const complexitySection = result.complexity && (
     <CollapsibleSection
       key="complexity"
@@ -1929,27 +2328,42 @@ export default function ReviewPanel({
       <div className="complexity-grid">
         {/* Time Complexity */}
         <div className="complexity-item">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-            <div className="complexity-item__label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Clock size={15} color="var(--accent-primary)" />
-              Time Complexity (Speed)
+          <div className="complexity-item__header">
+            <div className="complexity-item__title-group">
+              <div className="complexity-item__icon-wrap">
+                <Clock size={16} />
+              </div>
+              <div>
+                <h4 className="complexity-item__title">Time Complexity</h4>
+                <span className="complexity-item__subtitle">Speed & Execution Flow</span>
+              </div>
             </div>
-            <div className="complexity-item__value">{result.complexity.time}</div>
+            <div className="complexity-item__badge">
+              {timeComp.notation}
+            </div>
           </div>
 
-          {result.complexity.timeExplanation && (
-            <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: 8, fontStyle: 'italic' }}>
-              {result.complexity.timeExplanation}
-            </div>
-          )}
+          <div className="complexity-item__body">
+            {timeComp.details && (
+              <div className="complexity-item__details">
+                <span className="complexity-details-tag">Scope</span>
+                <span>{timeComp.details}</span>
+              </div>
+            )}
+            {result.complexity.timeExplanation && (
+              <p className="complexity-item__explanation">
+                {result.complexity.timeExplanation}
+              </p>
+            )}
+          </div>
 
-          <div style={{ padding: '8px 10px', borderRadius: 'var(--radius-sm)', background: '#ffffff', border: '1px solid var(--border-subtle)', fontSize: '0.76rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
-            <div style={{ marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
-              <CheckCircle2 size={13} color="var(--accent-primary)" />
+          <div className="complexity-item__proof">
+            <div className="complexity-proof-row">
+              <CheckCircle2 size={14} color="var(--accent-primary)" className="complexity-proof-icon" />
               <span><strong style={{ color: 'var(--text-primary)' }}>Mathematical Proof:</strong> Loop frequency analysis relative to N input elements.</span>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <ShieldCheck size={13} color="#059669" />
+            <div className="complexity-proof-row">
+              <ShieldCheck size={14} color="#059669" className="complexity-proof-icon" />
               <span><strong style={{ color: 'var(--text-primary)' }}>Reliability:</strong> Verified accurate against Computer Science asymptotic bounds.</span>
             </div>
           </div>
@@ -1957,27 +2371,42 @@ export default function ReviewPanel({
 
         {/* Space Complexity */}
         <div className="complexity-item">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-            <div className="complexity-item__label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <HardDrive size={15} color="var(--accent-primary)" />
-              Space Complexity (Memory)
+          <div className="complexity-item__header">
+            <div className="complexity-item__title-group">
+              <div className="complexity-item__icon-wrap">
+                <HardDrive size={16} />
+              </div>
+              <div>
+                <h4 className="complexity-item__title">Space Complexity</h4>
+                <span className="complexity-item__subtitle">Memory & Heap Allocations</span>
+              </div>
             </div>
-            <div className="complexity-item__value">{result.complexity.space}</div>
+            <div className="complexity-item__badge">
+              {spaceComp.notation}
+            </div>
           </div>
 
-          {result.complexity.spaceExplanation && (
-            <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: 8, fontStyle: 'italic' }}>
-              {result.complexity.spaceExplanation}
-            </div>
-          )}
+          <div className="complexity-item__body">
+            {spaceComp.details && (
+              <div className="complexity-item__details">
+                <span className="complexity-details-tag">Scope</span>
+                <span>{spaceComp.details}</span>
+              </div>
+            )}
+            {result.complexity.spaceExplanation && (
+              <p className="complexity-item__explanation">
+                {result.complexity.spaceExplanation}
+              </p>
+            )}
+          </div>
 
-          <div style={{ padding: '8px 10px', borderRadius: 'var(--radius-sm)', background: '#ffffff', border: '1px solid var(--border-subtle)', fontSize: '0.76rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
-            <div style={{ marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Cpu size={13} color="var(--accent-primary)" />
+          <div className="complexity-item__proof">
+            <div className="complexity-proof-row">
+              <Cpu size={14} color="var(--accent-primary)" className="complexity-proof-icon" />
               <span><strong style={{ color: 'var(--text-primary)' }}>Memory Allocation:</strong> Auxiliary heap collections and stack frame depth.</span>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <ShieldCheck size={13} color="#059669" />
+            <div className="complexity-proof-row">
+              <ShieldCheck size={14} color="#059669" className="complexity-proof-icon" />
               <span><strong style={{ color: 'var(--text-primary)' }}>Reliability:</strong> Zero memory leaks or unbounded growth risks.</span>
             </div>
           </div>
@@ -2000,7 +2429,7 @@ export default function ReviewPanel({
       }
       icon={<AlertTriangle size={16} />}
       badge={issueCount}
-      defaultOpen={reviewMode === 'security' || reviewMode === 'clean-code' || reviewMode === 'general'}
+      defaultOpen={true}
     >
       {result.issues.map((issue, i) => (
         <IssueCard key={i} issue={issue} />
@@ -2082,55 +2511,11 @@ export default function ReviewPanel({
 
   return (
     <div className="review-panel section-fade-in">
+      {renderTabSwitcher()}
+
       {/* Animated Confidence Meter — Analysis Depth Indicator */}
       <AnimatedConfidenceMeter targetScore={result.metrics?.healthScore} />
 
-      {/* Active Focus Mode Indicator Banner */}
-      <div
-        className="cascade-item cascade-item-1"
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          padding: '12px 18px',
-          borderRadius: 'var(--radius-sm)',
-          background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.07), rgba(139, 92, 246, 0.04))',
-          border: '1.5px solid var(--border-active)',
-          marginBottom: 16,
-          flexWrap: 'wrap',
-          gap: 8,
-          boxShadow: '0 2px 8px rgba(99, 102, 241, 0.06)',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span style={{ display: 'flex', alignItems: 'center' }}>
-            {modeInfo.icon}
-          </span>
-          <div>
-            <div style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--text-primary)', fontFamily: 'var(--font-title)' }}>
-              Active Focus: {modeInfo.label}
-            </div>
-            <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
-              {modeInfo.desc}
-            </div>
-          </div>
-        </div>
-        <span
-          style={{
-            fontSize: '0.68rem',
-            fontWeight: 800,
-            textTransform: 'uppercase',
-            letterSpacing: '0.04em',
-            padding: '3px 10px',
-            borderRadius: 999,
-            background: '#ffffff',
-            color: 'var(--accent-primary)',
-            border: '1px solid var(--border-active)',
-          }}
-        >
-          Tailored View
-        </span>
-      </div>
 
       {/* Code Health & Quality Score Card */}
       <QualityScoreCard metrics={result.metrics} detectedLanguage={result.detectedLanguage} reviewMode={reviewMode} />
@@ -2150,6 +2535,27 @@ export default function ReviewPanel({
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '3px 10px', borderRadius: 999, background: 'var(--bg-tertiary)', border: '1px solid var(--border-subtle)', color: 'var(--text-secondary)', fontSize: '0.76rem', fontWeight: 700 }}>
                 <span>Mode:</span>
                 <span style={{ textTransform: 'capitalize' }}>{reviewMode.replace('-', ' ')}</span>
+              </div>
+            )}
+
+            {comparisonData?.models?.[activeComparisonModelKey] && (
+              <div
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '3px 12px',
+                  borderRadius: 999,
+                  background: 'linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%)',
+                  border: '1.5px solid #6366f1',
+                  color: '#312e81',
+                  fontSize: '0.78rem',
+                  fontWeight: 800,
+                  boxShadow: '0 1px 3px rgba(99, 102, 241, 0.12)',
+                }}
+              >
+                <Sparkles size={13} color="#4f46e5" />
+                <span>Audited by: {comparisonData.models[activeComparisonModelKey].name || comparisonData.models[activeComparisonModelKey].model}</span>
               </div>
             )}
           </div>

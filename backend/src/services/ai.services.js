@@ -1,15 +1,14 @@
 const crypto = require('crypto');
 const Groq = require('groq-sdk');
 const config = require('../config');
+const { callProviderCompletion, callProviderStream, SUPPORTED_PROVIDERS, resolveApiKey } = require('./ai/providers');
 
 const groq = new Groq({ apiKey: config.groqApiKey });
 
 const DEFAULT_GROQ_MODELS = [
-  'llama-3.3-70b-versatile',
-  'llama-3.1-8b-instant',
-  'deepseek-r1-distill-llama-70b',
-  'mixtral-8x7b-32768',
-  'gemma2-9b-it',
+  'openai/gpt-oss-120b',
+  'qwen/qwen3.8-27b',
+  'openai/gpt-oss-20b',
 ];
 
 let cachedAvailableModels = null;
@@ -63,17 +62,17 @@ async function getAvailableGroqModels() {
   return DEFAULT_GROQ_MODELS;
 }
 
-// ── In-Memory Review Cache with Cryptographic SHA-256 Hashing ──
-const CACHE_MAX = 50;
+// ── In-Memory Review Cache with Cryptographic SHA-256 Hashing (Isolated per Client Device IP) ──
+const CACHE_MAX = 100;
 const CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
 const reviewCache = new Map();
 
-function getCacheKey(code, language, reviewMode) {
-  return crypto.createHash('sha256').update(`${language}:${reviewMode}:${code}`).digest('hex');
+function getCacheKey(code, language, reviewMode, clientIp = 'default') {
+  return crypto.createHash('sha256').update(`${clientIp}:${language}:${reviewMode}:${code}`).digest('hex');
 }
 
-function getCachedReview(code, language, reviewMode) {
-  const key = getCacheKey(code, language, reviewMode);
+function getCachedReview(code, language, reviewMode, clientIp = 'default') {
+  const key = getCacheKey(code, language, reviewMode, clientIp);
   const entry = reviewCache.get(key);
   if (entry && Date.now() - entry.timestamp < CACHE_TTL_MS) {
     return entry.result;
@@ -82,8 +81,8 @@ function getCachedReview(code, language, reviewMode) {
   return null;
 }
 
-function setCachedReview(code, language, reviewMode, result) {
-  const key = getCacheKey(code, language, reviewMode);
+function setCachedReview(code, language, reviewMode, result, clientIp = 'default') {
+  const key = getCacheKey(code, language, reviewMode, clientIp);
   if (reviewCache.size >= CACHE_MAX) {
     const firstKey = reviewCache.keys().next().value;
     reviewCache.delete(firstKey);
@@ -468,6 +467,11 @@ function sanitizeParsedObject(obj, rawCode = '', language = 'javascript') {
 
   const metrics = calculateQualityScores(issuesList, complexity, rawCode, obj.detectedLanguage || language, obj.metrics);
 
+  const criticalCount = issuesList.filter((i) => (i.severity || '').toLowerCase() === 'critical').length;
+  const highCount = issuesList.filter((i) => (i.severity || '').toLowerCase() === 'high').length;
+  const mediumCount = issuesList.filter((i) => (i.severity || '').toLowerCase() === 'medium').length;
+  const lowCount = issuesList.filter((i) => (i.severity || '').toLowerCase() === 'low').length;
+
   return {
     detectedLanguage: typeof obj.detectedLanguage === 'string' && obj.detectedLanguage ? obj.detectedLanguage : language,
     summary,
@@ -475,6 +479,12 @@ function sanitizeParsedObject(obj, rawCode = '', language = 'javascript') {
     refactoredCode: typeof obj.refactoredCode === 'string' ? cleanRefactoredCode(obj.refactoredCode, rawCode, obj.detectedLanguage || language) : rawCode,
     complexity,
     metrics,
+    overallScore: metrics.healthScore,
+    healthScore: metrics.healthScore,
+    criticalCount,
+    highCount,
+    mediumCount,
+    lowCount,
     testCases: Array.isArray(obj.testCases) ? obj.testCases : [],
     learningResources,
   };
@@ -500,16 +510,28 @@ function repairPartialJson(rawText) {
     if (inString) {
       if (char === '\\' && !escaped) {
         escaped = true;
-        cleaned += char;
       } else if (char === '"' && !escaped) {
         inString = false;
         cleaned += char;
       } else {
-        if (escaped) escaped = false;
-        if (char === '\n') cleaned += '\\n';
-        else if (char === '\r') cleaned += '\\r';
-        else if (char === '\t') cleaned += '\\t';
-        else cleaned += char;
+        if (escaped) {
+          escaped = false;
+          // In standard JSON, valid escapes are: ", \, /, b, f, n, r, t, u
+          if (['"', '\\', '/', 'b', 'f', 'n', 'r', 't', 'u'].includes(char)) {
+            cleaned += '\\' + char;
+          } else {
+            // For invalid escape sequences like \d, \s, \', \+ -> escape the backslash
+            cleaned += '\\\\' + char;
+          }
+        } else if (char === '\n') {
+          cleaned += '\\n';
+        } else if (char === '\r') {
+          cleaned += '\\r';
+        } else if (char === '\t') {
+          cleaned += '\\t';
+        } else {
+          cleaned += char;
+        }
       }
     } else {
       if (char === '"') {
@@ -547,8 +569,67 @@ function repairPartialJson(rawText) {
       return sanitizeParsedObject(parsed);
     }
   } catch (err) {
-    console.error('[JSON Parser] Auto-repair failed:', err.message);
+    try {
+      // Secondary attempt: sanitize any remaining unescaped backslashes
+      const sanitized = cleaned.replace(/\\(?!["\\/bfnrt]|u[0-9a-fA-F]{4})/g, '\\\\');
+      const parsed = JSON.parse(sanitized);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return sanitizeParsedObject(parsed);
+      }
+    } catch {}
   }
+  return null;
+}
+
+/**
+ * Extracts complete issue objects from raw text if JSON root is partially cut off or malformed.
+ */
+function extractPartialPayload(rawText, originalCode = '', language = 'javascript') {
+  if (!rawText || typeof rawText !== 'string') return null;
+  try {
+    const issues = [];
+    const issueBlockRegex = /\{[^{}]*"severity"\s*:\s*"([^"]+)"[^{}]*"title"\s*:\s*"([^"]+)"[^{}]*\}/g;
+    let match;
+    while ((match = issueBlockRegex.exec(rawText)) !== null) {
+      try {
+        const issueObj = JSON.parse(match[0]);
+        if (issueObj && issueObj.title) {
+          issues.push(issueObj);
+          continue;
+        }
+      } catch {}
+
+      const sevMatch = match[0].match(/"severity"\s*:\s*"([^"]+)"/i);
+      const titleMatch = match[0].match(/"title"\s*:\s*"([^"]+)"/i);
+      const descMatch = match[0].match(/"description"\s*:\s*"([^"]+)"/i);
+      const lineMatch = match[0].match(/"lineHint"\s*:\s*"([^"]+)"/i);
+      const ruleMatch = match[0].match(/"ruleId"\s*:\s*"([^"]+)"/i);
+      const suggMatch = match[0].match(/"suggestion"\s*:\s*"([^"]+)"/i);
+
+      if (titleMatch) {
+        issues.push({
+          severity: sevMatch ? sevMatch[1].toLowerCase() : 'high',
+          title: titleMatch[1],
+          description: descMatch ? descMatch[1] : '',
+          lineHint: lineMatch ? lineMatch[1] : '',
+          ruleId: ruleMatch ? ruleMatch[1] : 'CODE-AUDIT',
+          confidence: 96,
+          evidence: '',
+          suggestion: suggMatch ? suggMatch[1] : '',
+        });
+      }
+    }
+
+    if (issues.length > 0) {
+      const summaryMatch = rawText.match(/"summary"\s*:\s*"([^"]+)"/i);
+      return {
+        detectedLanguage: language,
+        summary: summaryMatch ? summaryMatch[1] : `Comprehensive review completed. Identified ${issues.length} actionable issues and optimization points.`,
+        issues,
+        refactoredCode: originalCode,
+      };
+    }
+  } catch {}
   return null;
 }
 
@@ -567,12 +648,25 @@ function parseJsonFromResponse(rawText, originalCode = '', language = 'javascrip
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
         return sanitizeParsedObject(parsed, originalCode, language);
       }
-    } catch {}
+    } catch {
+      try {
+        const sanitized = candidate.replace(/\\(?!["\\/bfnrt]|u[0-9a-fA-F]{4})/g, '\\\\');
+        const parsed = JSON.parse(sanitized);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          return sanitizeParsedObject(parsed, originalCode, language);
+        }
+      } catch {}
+    }
   }
 
   const repaired = repairPartialJson(text);
   if (repaired) {
     return sanitizeParsedObject(repaired, originalCode, language);
+  }
+
+  const extracted = extractPartialPayload(text, originalCode, language);
+  if (extracted && extracted.issues && extracted.issues.length > 0) {
+    return sanitizeParsedObject(extracted, originalCode, language);
   }
 
   return null;
@@ -831,8 +925,11 @@ function generateLocalAnalysisFallback(code, language = 'python', reviewMode = '
 /**
  * Execute Groq AI completion with dynamic multi-model availability and rate-limit cascade.
  */
-async function callGroqWithFallback(executor) {
-  const models = await getAvailableGroqModels();
+async function callGroqWithFallback(executor, preferredModel = '') {
+  let models = await getAvailableGroqModels();
+  if (preferredModel && models.includes(preferredModel)) {
+    models = [preferredModel, ...models.filter((m) => m !== preferredModel)];
+  }
   let lastError = null;
 
   for (let i = 0; i < models.length; i++) {
@@ -843,7 +940,7 @@ async function callGroqWithFallback(executor) {
       lastError = err;
       const status = err?.status || err?.statusCode || 500;
       const isRateLimit = status === 429 || err?.message?.toLowerCase().includes('rate_limit') || err?.message?.includes('429');
-      const isNotFound = status === 404 || err?.message?.toLowerCase().includes('does not exist') || err?.message?.toLowerCase().includes('model_not_found');
+      const isNotFound = status === 404 || err?.message?.toLowerCase().includes('does not exist') || err?.message?.toLowerCase().includes('model_not_found') || err?.message?.includes('decommissioned');
 
       if (i < models.length - 1) {
         const nextModel = models[i + 1];
@@ -851,7 +948,7 @@ async function callGroqWithFallback(executor) {
           console.warn(`[Groq AI Fallback] Rate limit hit on '${modelName}'. Auto-switching to '${nextModel}'...`);
           await new Promise((resolve) => setTimeout(resolve, 200));
         } else if (isNotFound) {
-          console.warn(`[Groq AI Fallback] Model '${modelName}' not found. Switching to '${nextModel}'...`);
+          console.warn(`[Groq AI Fallback] Model '${modelName}' unavailable. Switching to '${nextModel}'...`);
         } else {
           console.warn(`[Groq AI Fallback] Error on model '${modelName}': ${err.message}. Switching to '${nextModel}'...`);
           await new Promise((resolve) => setTimeout(resolve, 300));
@@ -868,87 +965,142 @@ async function callGroqWithFallback(executor) {
 /**
  * Build system prompt based on review mode and language.
  */
-function buildSystemPrompt(language, reviewMode) {
-  const modeInstructions = {
-    general: `Claude Code Grounded Review Agent for ${language}. Perform rigorous, evidence-based verification.`,
-    documentation: `Technical documentation auditor for Markdown/README. Ground all structural and clarity findings in visible text.`,
-    security: `OWASP & CWE Security Auditor for ${language}. Identify verified vulnerabilities with concrete exploit proofs.`,
-    performance: `Algorithmic Performance Engineer for ${language}. Derive mathematical asymptotic bounds and memory allocations.`,
-    'clean-code': `Clean Code Specialist for ${language}. Audit naming, DRY, SOLID, and language-specific idioms against official standards.`,
-    'test-generation': `Compiler-Grade Test Suite Engineer for ${language}. Generate robust, runnable unit tests for edge cases and failure modes.`,
+function buildSystemPrompt(language, reviewMode, isComparison = false) {
+  const modeFocus = {
+    general: `Lead Principal Software Architect and Security Auditor for ${language}.`,
+    documentation: `Senior Technical Documentation & API Standards Auditor for Markdown, README, and inline Docstrings in ${language}.`,
+    security: `Principal Application Security Engineer & Vulnerability Researcher for ${language} (OWASP Top 10, CWE, CVE, and Defense-in-Depth).`,
+    performance: `Performance Optimization & Systems Architect specializing in algorithmic efficiency and memory safety for ${language}.`,
+    'clean-code': `Senior Software Architect & Clean Code Specialist for ${language} (SOLID, DRY, Design Patterns, and Idiomatic standards).`,
+    'test-generation': `Staff QA & Test Infrastructure Engineer for ${language} specializing in comprehensive unit tests and edge-case fuzzing.`,
   };
 
-  const baseInstruction = modeInstructions[reviewMode] || modeInstructions.general;
+  const focusStatement = modeFocus[reviewMode] || modeFocus.general;
 
-  return `${baseInstruction}
+  if (isComparison) {
+    return `${focusStatement}
+You are an ultra-fast, high-precision comparative code review engine.
+Output a high-density, concise JSON object with exact metrics and grounded findings.
 
-CODEPLUS NOVA — GROUNDED CODE-REVIEW AGENT PRINCIPLES:
-1. NO BLIND SPOTS & NO INVENTED CONTEXT: Only audit code that is visibly provided.
-2. VERIFIED, NOT GUESSED: Cross-reference every issue with real AST static analysis rules (CWE-89, OWASP-A03, PEP8, ESLint, TypeScript types, MemoryBounds, NullSafety).
-3. EVIDENCE & CONFIDENCE REQUIRED: Provide ruleId, confidence (80-100), evidence, and suggestion.
-4. ACCURATE QUALITY SCORING:
-   - Compute exact, realistic, differentiated metrics (0-100) reflecting the code's real quality.
-   - DO NOT return generic 100% scores unless the code is 100% flawless, fully documented, fully type-safe, and optimal in Big-O time and space.
-5. MANDATORY REFACTORED CODE (DIFF GENERATION):
-   - In "refactoredCode", you MUST ALWAYS provide a fully improved, optimized, modernized, and bug-free refactored version of the code.
-   - PURE CODE ONLY: Output ONLY the actual source code. DO NOT include explanation essays, markdown text, or verbose parameter documentation tables inside "refactoredCode".
-   - Even if the code seems simple or working, you MUST apply clear, concrete improvements (such as adding type safety/hints, defensive input validation, proper error handling, const-correctness, memory safety/free nulling, or optimizing time/space complexity).
-   - DO NOT return the verbatim original code unchanged.
-   - The refactoredCode MUST produce a clear, meaningful visual diff against the originalCode with highlighted modifications (removed lines in red and added/improved lines in green).
-   - DO NOT include git diff patch symbols (NO '@@', NO leading '+', NO leading '-').
-6. ULTRA-FAST & CONCISE: Provide high-density, precise technical points without repetitive filler.
-
-Respond with ONLY valid JSON object:
+HIGH-SPEED INSTRUCTIONS:
+- Keep issue descriptions direct and concise (1-2 sentences).
+- Identify ALL real vulnerabilities, runtime bugs, and Big-O bottlenecks.
+- Do NOT output testCases or learningResources arrays (omitted for maximum comparison velocity).
+- Output ONLY valid JSON:
 {
   "detectedLanguage": "${language}",
-  "summary": "Technical summary with grounded verification findings referencing specific code elements.",
+  "summary": "Concise 1-2 sentence technical summary citing key issues.",
   "metrics": {
-    "healthScore": 84,
-    "grade": "A+|A|B|C|D|F",
-    "securityScore": 88,
-    "performanceScore": 82,
+    "healthScore": 82,
+    "grade": "B",
+    "securityScore": 80,
+    "performanceScore": 85,
     "maintainabilityScore": 80,
     "bugRiskLevel": "Low|Medium|High|Critical",
-    "groundedAccuracy": 96
+    "groundedAccuracy": 98
   },
   "issues": [
     {
       "severity": "critical|high|medium|low|info",
       "title": "Short title",
-      "description": "Grounded technical explanation citing visible proof.",
-      "lineHint": "Exact line number or function reference",
-      "ruleId": "CWE-89 | OWASP-A03 | PEP8 | ESLint | NullSafety | MemoryLeak",
-      "confidence": 98,
-      "evidence": "Exact code token or statement causing the flaw",
-      "suggestion": "Compilable fix snippet"
+      "description": "Direct explanation citing visible proof.",
+      "lineHint": "Line or function reference",
+      "ruleId": "CWE-89 | OWASP-A03 | PEP8 | ESLint | NullSafety",
+      "confidence": 95,
+      "evidence": "Code token",
+      "suggestion": "Fix snippet"
     }
   ],
-  "refactoredCode": "Complete, properly-indented, multi-line, 100% compilable, bug-free refactored source code with tangible improvements",
+  "refactoredCode": "Compilable, properly-indented replacement code with improvements applied",
+  "complexity": {
+    "time": "O(...)",
+    "space": "O(...)",
+    "timeExplanation": "Mathematical proof based on loops and recursion",
+    "spaceExplanation": "Memory analysis based on allocations and stack"
+  }
+}
+Return ONLY the JSON object.`;
+  }
+
+  return `${focusStatement}
+
+CODEPLUS NOVA — COMPREHENSIVE & EXHAUSTIVE CODE AUDIT DIRECTIVE:
+1. MULTI-DIMENSIONAL AUDIT (NO BLIND SPOTS):
+   You must thoroughly examine the code across ALL of the following technical dimensions:
+   - RUNTIME BUGS & LOGIC ERRORS: Null/undefined pointer dereferences, unhandled exceptions/rejections, off-by-one errors, infinite loops, uninitialized variables, race conditions, type mismatches, calling methods on undefined values, multiple responses sent after res.send/res.json.
+   - SECURITY VULNERABILITIES: Injection flaws (SQL, Command, NoSQL, LDAP), Cross-Site Scripting (XSS), missing authorization/authentication checks, insecure direct object references, hardcoded secrets/passwords/API keys, insecure cryptography, SSRF, path traversal.
+   - PERFORMANCE & MEMORY LEAKS: Unclosed database/network/file handles, memory leaks, quadratic/exponential nested iterations (O(N^2)+), unindexed database searches, redundant computations, unmemoized expensive calls.
+   - EDGE CASES & VALIDATION: Missing guards for empty strings, null, undefined, negative numbers, boundary values; improper HTTP status codes; lack of error handling in async/await.
+   * NOTE ON FOCUS MODE: While you highlight and prioritize issues tailored to "${reviewMode}", you MUST NEVER omit, ignore, or suppress critical bugs, security risks, or logic crashes.
+
+2. ZERO OMISSION RULE — IDENTIFY EVERY DEFECT:
+   - Identify and report EVERY SINGLE valid issue present in the code.
+   - NEVER arbitrarily truncate or stop after 2 or 3 issues. If the code contains 4, 6, 8, or 10 issues, enumerate and report EVERY ONE OF THEM in the "issues" array.
+   - Each issue must cite exact line numbers (or statement location in lineHint), concrete evidence from the code, and a compilable fix suggestion.
+
+3. ACCURATE QUALITY SCORING:
+   - Calculate realistic, evidence-based metrics (0-100) reflecting the real severity and volume of issues.
+   - If critical security exploits or crash bugs exist, healthScore and securityScore MUST reflect that reality (e.g., 30-65).
+
+4. PRODUCTION-READY REFACTORED CODE:
+   - In "refactoredCode", you MUST provide the COMPLETE, FULLY REFACTORED, PRODUCTION-READY REPLACEMENT SOURCE CODE.
+   - Fix EVERY identified issue while preserving original function signatures, imports, and intended business logic.
+   - STRICT PROHIBITIONS:
+     * NEVER output HTML tags (<del>, <ins>, <style>, <span>, <font>, <div>).
+     * NEVER output git patch/diff markers (NO '+', NO '-', NO '@@').
+     * NEVER output conversational prose, explanations, passages, or markdown backticks inside "refactoredCode".
+
+Respond with ONLY valid JSON matching this schema:
+{
+  "detectedLanguage": "${language}",
+  "summary": "Technical summary detailing all discovered vulnerabilities, logic flaws, and architectural improvements.",
+  "metrics": {
+    "healthScore": 75,
+    "grade": "A+|A|B|C|D|F",
+    "securityScore": 70,
+    "performanceScore": 80,
+    "maintainabilityScore": 75,
+    "bugRiskLevel": "Low|Medium|High|Critical",
+    "groundedAccuracy": 98
+  },
+  "issues": [
+    {
+      "severity": "critical|high|medium|low|info",
+      "title": "Clear, specific technical title",
+      "description": "Grounded technical explanation of the flaw, root cause, and impact.",
+      "lineHint": "Exact line number(s) or statement reference",
+      "ruleId": "CWE-89 | OWASP-A03 | NullSafety | MemoryLeak | ESLint | PEP8",
+      "confidence": 98,
+      "evidence": "Exact code token or statement causing the flaw",
+      "suggestion": "Compilable fix code snippet"
+    }
+  ],
+  "refactoredCode": "Complete, properly-indented, multi-line, 100% compilable, bug-free refactored source code fixing all issues",
   "complexity": {
     "time": "O(...)",
     "space": "O(...)",
     "timeExplanation": "Mathematical proof based on loop depth and recursion",
-    "spaceExplanation": "Memory analysis based on auxiliary allocations and call stack"
+    "spaceExplanation": "Memory analysis based on allocations and call stack"
   },
   "testCases": [
     {
-      "name": "Test name",
-      "description": "What edge case it validates",
+      "name": "Test case name",
+      "description": "Validates specific edge case or fixed vulnerability",
       "code": "Compilable test snippet"
     }
   ],
   "learningResources": [
     {
-      "title": "Specific concept title (e.g., Python ZeroDivision & Edge Case Prevention)",
+      "title": "Specific documentation or security standard title",
       "category": "Official Documentation | Security Standard | Best Practice | Performance Guide",
-      "keyTakeaway": "1-sentence direct actionable takeaway so the user gets the core rule in 5 seconds.",
+      "keyTakeaway": "1-sentence direct actionable takeaway for the developer.",
       "reason": "Why this specific documentation applies to this reviewed code.",
       "url": "https://..."
     }
   ]
 }
 
-Return ONLY the valid JSON object. You are CODEPLUS NOVA — the most precise code review engine available.`;
+Return ONLY the valid JSON object. You are CODEPLUS NOVA — the most precise and exhaustive code review engine available.`;
 }
 
 function stripGitDiffSymbols(code) {
@@ -990,9 +1142,58 @@ function stripGitDiffSymbols(code) {
   return code;
 }
 
+function stripHtmlDiffTagsServer(str) {
+  if (!str || typeof str !== 'string') return '';
+  let text = str;
+  if (/<(?:del|ins)\b/i.test(text)) {
+    const lines = text.split('\n');
+    let inDel = false;
+    const cleanLines = [];
+    for (let l of lines) {
+      let line = l;
+      const hasDelOpen = /<del\b/i.test(line);
+      const hasDelClose = /<\/del>/i.test(line);
+      if (hasDelOpen && hasDelClose) {
+        line = line.replace(/<del\b[^>]*>[\s\S]*?<\/del>/gi, '');
+        if (!line.trim()) continue;
+      } else if (hasDelOpen) {
+        inDel = true;
+        continue;
+      } else if (inDel) {
+        if (hasDelClose) inDel = false;
+        continue;
+      }
+      line = line.replace(/<\/?ins\b[^>]*\/?>/gi, '');
+      line = line.replace(/<\/?[a-zA-Z0-9]+(?:\s+[^>]*?)?\/?>/g, '');
+      line = line
+        .replace(/&amp;/g, '&')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'")
+        .replace(/&nbsp;/g, ' ');
+      cleanLines.push(line);
+    }
+    text = cleanLines.join('\n');
+  } else {
+    text = text.replace(/<\/?(?:del|ins|span|font|div|p|br|b|i|strong|em)\b[^>]*\/?>/gi, '');
+    text = text
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/&nbsp;/g, ' ');
+  }
+  return text;
+}
+
 function formatCodeSyntaxServer(code, language = '') {
   if (!code || typeof code !== 'string') return '';
   let text = code.trim();
+
+  // Strip HTML diff tags first (<del>, <ins>, etc.) so code is pure source syntax
+  text = stripHtmlDiffTagsServer(text);
 
   text = text.replace(/^```(?:[a-zA-Z0-9_\-\+]+)?\s*\n?/i, '').replace(/\n?```\s*$/i, '');
   text = stripGitDiffSymbols(text);
@@ -1122,33 +1323,70 @@ function cleanRefactoredCode(codeStr, fallbackCode, language = '') {
 }
 
 /**
- * Perform a code review with automatic Groq AI execution and zero-failure local fallback.
+ * Perform a code review with automatic multi-model routing (Groq, Claude, OpenAI, Gemini, Ollama) and zero-failure local fallback.
  */
-async function getCodeReview(code, language = 'python', reviewMode = 'general') {
-  // Check cache first
-  const cached = getCachedReview(code, language, reviewMode);
+async function getCodeReview(code, language = 'python', reviewMode = 'general', options = {}) {
+  const provider = options.provider || 'groq';
+  const model = options.model || '';
+  const apiKey = options.apiKey || '';
+  const isComparison = Boolean(options.isComparison);
+  const clientIp = options.clientIp || 'default';
+
+  // Check cache first (isolated per client device IP)
+  const cacheKey = `${provider}:${model}:${isComparison ? 'comp:' : ''}${code}`;
+  const cached = getCachedReview(cacheKey, language, reviewMode, clientIp);
   if (cached) return cached;
 
+  const systemPrompt = buildSystemPrompt(language, reviewMode, isComparison);
+  const userPrompt = `Review the following ${language} code:\n\n${code}`;
+  const maxTokens = isComparison ? 2000 : 5000;
+  const timeoutMs = isComparison ? 15000 : 30000;
+
+  // 1. If custom provider (Claude, OpenAI, Gemini, Ollama) or custom API key is passed:
+  if (provider !== 'groq' || apiKey) {
+    try {
+      const rawContent = await callProviderCompletion({
+        provider,
+        model,
+        apiKey,
+        systemPrompt,
+        userPrompt,
+        temperature: 0.1,
+        maxTokens,
+        timeoutMs,
+      });
+      const parsed = parseJsonFromResponse(rawContent, code, language);
+      if (parsed) {
+        setCachedReview(cacheKey, language, reviewMode, parsed, clientIp);
+        return parsed;
+      }
+    } catch (err) {
+      console.warn(`[AI Review Engine] ${provider} call failed. Falling back:`, err.message);
+    }
+  }
+
+  // 2. Groq Cloud Engine with dynamic model failover
   if (config.groqApiKey) {
     try {
-      const systemPrompt = buildSystemPrompt(language, reviewMode);
-
+      const preferred = (model && (model.startsWith('openai/') || model.startsWith('qwen/'))) ? model : 'openai/gpt-oss-120b';
       const chatCompletion = await callGroqWithFallback((modelName) =>
         groq.chat.completions.create({
           model: modelName,
           messages: [
             { role: 'system', content: systemPrompt },
-            { role: 'user', content: `Review the following ${language} code:\n\n${code}` },
+            { role: 'user', content: userPrompt },
           ],
-          temperature: 0.15,
-          max_tokens: 2500,
-        })
+          temperature: 0.1,
+          max_tokens: maxTokens,
+          response_format: { type: 'json_object' },
+        }),
+        preferred
       );
       const rawContent = chatCompletion.choices?.[0]?.message?.content || '';
 
       const parsed = parseJsonFromResponse(rawContent, code, language);
       if (parsed) {
-        setCachedReview(code, language, reviewMode, parsed);
+        setCachedReview(cacheKey, language, reviewMode, parsed, clientIp);
         return parsed;
       }
     } catch (err) {
@@ -1158,16 +1396,21 @@ async function getCodeReview(code, language = 'python', reviewMode = 'general') 
 
   // Fallback to local heuristic engine
   const fallbackResult = generateLocalAnalysisFallback(code, language, reviewMode);
-  setCachedReview(code, language, reviewMode, fallbackResult);
+  setCachedReview(cacheKey, language, reviewMode, fallbackResult, clientIp);
   return fallbackResult;
 }
 
 /**
- * Stream code review response using Server-Sent Events with auto fallback and zero-failure guarantee.
+ * Stream code review response using Server-Sent Events with multi-model support, auto fallback, and zero-failure guarantee.
  */
-async function streamCodeReview(code, language, reviewMode, res) {
-  // Check cache — serve instantly if available
-  const cached = getCachedReview(code, language, reviewMode);
+async function streamCodeReview(code, language, reviewMode, res, options = {}) {
+  const provider = options.provider || 'groq';
+  const model = options.model || '';
+  const apiKey = options.apiKey || '';
+  const clientIp = options.clientIp || 'default';
+
+  const cacheKey = `${provider}:${model}:${code}`;
+  const cached = getCachedReview(cacheKey, language, reviewMode, clientIp);
   if (cached) {
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -1188,22 +1431,63 @@ async function streamCodeReview(code, language, reviewMode, res) {
   let fullContent = '';
   let clientDisconnected = false;
   let streamSucceeded = false;
+  const systemPrompt = buildSystemPrompt(language, reviewMode);
+  const userPrompt = `Review the following ${language} code:\n\n${code}`;
 
-  if (config.groqApiKey) {
+  res.on('close', () => {
+    clientDisconnected = true;
+  });
+
+  // 1. If custom provider (Claude, OpenAI, Gemini, Ollama) or custom API key is passed:
+  if (provider !== 'groq' || apiKey) {
     try {
-      const systemPrompt = buildSystemPrompt(language, reviewMode);
+      await callProviderStream({
+        provider,
+        model,
+        apiKey,
+        systemPrompt,
+        userPrompt,
+        temperature: 0.1,
+        maxTokens: 5000,
+        onToken: (token) => {
+          if (!clientDisconnected) {
+            fullContent += token;
+            res.write(`data: ${JSON.stringify({ token, done: false })}\n\n`);
+          }
+        },
+      });
 
+      if (clientDisconnected) return;
+      const parsed = parseJsonFromResponse(fullContent, code, language);
+      if (parsed) {
+        setCachedReview(cacheKey, language, reviewMode, parsed, clientIp);
+        res.write(`data: ${JSON.stringify({ token: '', done: true, result: parsed })}\n\n`);
+        res.end();
+        streamSucceeded = true;
+        return;
+      }
+    } catch (err) {
+      console.warn(`[AI Stream Engine] ${provider} stream interrupted:`, err.message);
+    }
+  }
+
+  // 2. Default Groq Cloud Engine with dynamic stream failover
+  if (!streamSucceeded && config.groqApiKey) {
+    try {
+      const preferred = (model && (model.startsWith('openai/') || model.startsWith('qwen/'))) ? model : 'openai/gpt-oss-120b';
       const stream = await callGroqWithFallback((modelName) =>
         groq.chat.completions.create({
           model: modelName,
           messages: [
             { role: 'system', content: systemPrompt },
-            { role: 'user', content: `Review the following ${language} code:\n\n${code}` },
+            { role: 'user', content: userPrompt },
           ],
-          temperature: 0.15,
-          max_tokens: 2500,
+          temperature: 0.1,
+          max_tokens: 5000,
+          response_format: { type: 'json_object' },
           stream: true,
-        })
+        }),
+        preferred
       );
 
       res.on('close', () => {
@@ -1226,7 +1510,7 @@ async function streamCodeReview(code, language, reviewMode, res) {
 
       const parsed = parseJsonFromResponse(fullContent, code, language);
       if (parsed) {
-        setCachedReview(code, language, reviewMode, parsed);
+        setCachedReview(cacheKey, language, reviewMode, parsed, clientIp);
         res.write(`data: ${JSON.stringify({ token: '', done: true, result: parsed })}\n\n`);
         res.end();
         streamSucceeded = true;
@@ -1241,7 +1525,7 @@ async function streamCodeReview(code, language, reviewMode, res) {
 
   // Fallback to local heuristic engine
   const fallbackResult = generateLocalAnalysisFallback(code, language, reviewMode);
-  setCachedReview(code, language, reviewMode, fallbackResult);
+  setCachedReview(cacheKey, language, reviewMode, fallbackResult, clientIp);
 
   res.write(`data: ${JSON.stringify({ token: '', done: true, result: fallbackResult })}\n\n`);
   res.end();
@@ -1260,8 +1544,8 @@ NOVA JUNIOR MENTOR DIRECTIVES:
 3. STEP-BY-STEP WALKTHROUGHS: Break every bug or concept into numbered micro-steps with clear cause → effect → fix flow.
 4. RUNNABLE EXAMPLES: Every code snippet must be 100% copy-paste runnable with friendly inline comments explaining each line.
 5. CONFIDENCE BOOSTERS: End with 3 beginner-friendly tips and 2 common pitfalls to avoid in this specific language.
-6. PROGRESSIVE COMPLEXITY: Start with the simplest explanation, then offer a "🔬 Deeper Dive" section for curious learners.
-7. EMOJI ANCHORS: Use 📌 for key concepts, ⚠️ for gotchas, ✅ for correct patterns, ❌ for anti-patterns, 💡 for tips.`,
+6. PROGRESSIVE COMPLEXITY: Start with the simplest explanation, then offer a "Deeper Dive" section for curious learners.
+7. CLEAN FORMATTING: Use clean, professional headings and bullet points without emojis.`,
   },
   senior: {
     name: 'Senior Engineer',
@@ -1336,7 +1620,7 @@ NOVA FULL-STACK MENTOR DIRECTIVES:
 4. DEVOPS INTEGRATION: Mention Dockerfile best practices, CI/CD pipeline considerations, environment variable management, and secret handling.
 5. SCALABILITY PATTERNS: Recommend caching strategies (Redis, CDN), load balancing, database sharding, and async job queues where relevant.
 6. MODERN BEST PRACTICES: Use current ecosystem conventions (React hooks not classes, async/await not callbacks, TypeScript over JS where beneficial).
-7. LEARNING ROADMAP: End with a "🗺️ Next Steps" section suggesting what the developer should learn next to level up their full-stack skills.`,
+7. LEARNING ROADMAP: End with a "Next Steps" section suggesting what the developer should learn next to level up their full-stack skills.`,
   },
 };
 
@@ -1392,41 +1676,88 @@ function detectBestPersona(question = '', code = '', context = {}) {
   return 'senior';
 }
 
+// ── In-Memory NOVA Assistant Query Cache ───────────────────
+const assistantQueryCache = new Map();
+const ASSISTANT_CACHE_MAX_ENTRIES = 120;
+const ASSISTANT_CACHE_TTL = 30 * 60 * 1000; // 30 minutes
+
+function getAssistantCacheKey(code, language, question, level, provider, model) {
+  const normQ = (question || '').toLowerCase().trim();
+  const hash = crypto.createHash('sha256').update(`${language}:${code}:${normQ}:${level}:${provider}:${model}`).digest('hex');
+  return `nova:${hash}`;
+}
+
+function getCachedAssistantAnswer(key) {
+  const entry = assistantQueryCache.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.timestamp > ASSISTANT_CACHE_TTL) {
+    assistantQueryCache.delete(key);
+    return null;
+  }
+  return entry.data;
+}
+
+function setCachedAssistantAnswer(key, data) {
+  if (assistantQueryCache.size >= ASSISTANT_CACHE_MAX_ENTRIES) {
+    const oldestKey = assistantQueryCache.keys().next().value;
+    if (oldestKey) assistantQueryCache.delete(oldestKey);
+  }
+  assistantQueryCache.set(key, { data, timestamp: Date.now() });
+}
+
 /**
- * Interactive AI code assistant with multi-level expertise and zero-failure fallback.
+ * Ultra-fast streaming (SSE) interactive AI code assistant for real-time token delivery.
  */
-async function askCodeAssistant(code, language = 'javascript', question = '', context = {}, level = 'auto') {
+async function streamCodeAssistant(code, language = 'javascript', question = '', context = {}, level = 'auto', res, options = {}) {
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+
+  const provider = options.provider || 'groq';
+  const model = options.model || '';
+  const apiKey = options.apiKey || '';
+
   const resolvedLevelKey = (level && level !== 'auto' && AGENT_LEVEL_CONFIG[level]) 
     ? level 
     : detectBestPersona(question, code, context);
   const selectedLevel = AGENT_LEVEL_CONFIG[resolvedLevelKey] || AGENT_LEVEL_CONFIG.senior;
 
-  if (config.groqApiKey) {
-    try {
-      const systemPrompt = `${selectedLevel.prompt}
+  const cacheKey = getAssistantCacheKey(code, language, question, resolvedLevelKey, provider, model);
+  const cached = getCachedAssistantAnswer(cacheKey);
+  if (cached) {
+    res.write(`data: ${JSON.stringify({ token: cached.answer, done: true, fullAnswer: cached.answer, level: cached.level, personaLevel: cached.personaLevel, model: cached.model, cached: true })}\n\n`);
+    res.end();
+    return;
+  }
 
-CODEPLUS NOVA — UNIVERSAL OUTPUT DIRECTIVES:
-- You are CODEPLUS NOVA, the AI engine powering CodePlus (Active Expert Mode: ${selectedLevel.name}).
-- You are analyzing the specific source code provided below. Quote exact line numbers, variable names, and code tokens where appropriate.
-- DIRECT ANSWER REQUIREMENT: Start your response directly with your technical answer. Do NOT repeat system instructions or recite role descriptions.
-- Format your response using clean, standard Markdown (standard headings ## or ###, natural bullet lists, numbered steps, and syntax-highlighted code blocks).
-- Whenever writing code solutions, provide COMPLETE, 100% BUG-FREE, RUNNABLE code in markdown code blocks (\`\`\`${language}\n...\n\`\`\`). Avoid placeholders or truncation.
-- Answer with high technical precision, clarity, and depth. Provide actionable insights grounded in the provided code.`;
+  const systemPrompt = `${selectedLevel.prompt}
 
-      // Build rich context summary
-      const issuesText = Array.isArray(context.issues) && context.issues.length > 0
-        ? context.issues.map((iss, i) => `${i + 1}. [${(iss.severity || 'info').toUpperCase()}] ${iss.title}: ${iss.description} (Evidence: ${iss.evidence || 'N/A'})`).join('\n')
-        : 'No critical issues flagged.';
+CODEPLUS NOVA — ACCURACY & HIGH-PERFORMANCE DIRECTIVES:
+- You are CODEPLUS NOVA, the AI intelligence engine powering CodePlus (Active Expert Mode: ${selectedLevel.name}).
+- GROUNDED TECHNICAL PRECISION: Analyze the specific audited code with rigorous mental AST / runtime execution. Never invent imaginary methods or libraries.
+- DIRECT ANSWER: Begin immediately with the technical answer. Zero pleasantries or role recitation.
+- STRICT NO-EMOJI RULE: Do NOT use any emojis anywhere in your response (no emojis in headings, bullet points, code comments, or text).
+- CLEAR DEMARCATION:
+  1. DIAGNOSIS & REASONING: Explain root causes or architectural trade-offs using concise markdown bullet points.
+  2. PRODUCTION-READY CODE: Provide 100% COMPLETE, SYNTACTICALLY CORRECT, RUNNABLE code in standard markdown code blocks (\`\`\`${language}\n...\n\`\`\`). NEVER use "..." or placeholders.
+  3. VERIFICATION & COMPLEXITY: State exact Big-O Time and Space bounds verified against algorithmic loops.`;
 
-      const complexityText = context.complexity
-        ? `Time: ${context.complexity.time || 'N/A'} (${context.complexity.timeExplanation || ''})\nSpace: ${context.complexity.space || 'N/A'} (${context.complexity.spaceExplanation || ''})`
-        : 'Not computed';
+  // Build rich context summary
+  const issuesText = Array.isArray(context.issues) && context.issues.length > 0
+    ? context.issues.map((iss, i) => `${i + 1}. [${(iss.severity || 'info').toUpperCase()}] ${iss.title}: ${iss.description} (Evidence: ${iss.evidence || 'N/A'})`).join('\n')
+    : 'No critical issues flagged.';
 
-      const metricsText = context.metrics
-        ? `Health Score: ${context.metrics.healthScore || 'N/A'}/100, Security: ${context.metrics.securityScore || 'N/A'}/100, Performance: ${context.metrics.performanceScore || 'N/A'}/100`
-        : 'N/A';
+  const complexityText = context.complexity
+    ? `Time: ${context.complexity.time || 'N/A'} (${context.complexity.timeExplanation || ''})\nSpace: ${context.complexity.space || 'N/A'} (${context.complexity.spaceExplanation || ''})`
+    : 'Not computed';
 
-      const userPrompt = `AUDITED CODE (${language.toUpperCase()}):
+  const metricsText = context.metrics
+    ? `Health Score: ${context.metrics.healthScore || 'N/A'}/100, Security: ${context.metrics.securityScore || 'N/A'}/100, Performance: ${context.metrics.performanceScore || 'N/A'}/100`
+    : 'N/A';
+
+  const userPrompt = `AUDITED CODE (${language.toUpperCase()}):
 \`\`\`${language}
 ${code}
 \`\`\`
@@ -1443,6 +1774,209 @@ USER QUESTION (Agent Level: ${selectedLevel.name}):
 
 Provide a direct, complete, and technically structured answer with runnable solution code formatted according to the directives above.`;
 
+  let fullContent = '';
+  let streamSucceeded = false;
+  let clientDisconnected = false;
+
+  res.on('close', () => {
+    clientDisconnected = true;
+  });
+
+  // 1. Custom Provider Stream (Claude, OpenAI, Gemini, Ollama)
+  if (provider !== 'groq' || apiKey) {
+    try {
+      await callProviderStream({
+        provider,
+        model,
+        apiKey,
+        systemPrompt,
+        userPrompt,
+        temperature: selectedLevel.temperature || 0.1,
+        maxTokens: 4096,
+        onToken: (token) => {
+          if (clientDisconnected) return;
+          fullContent += token;
+          res.write(`data: ${JSON.stringify({ token, done: false, level: selectedLevel.name, personaLevel: resolvedLevelKey })}\n\n`);
+        },
+      });
+
+      if (!clientDisconnected && fullContent.trim()) {
+        const cleaned = fullContent.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, '').trim();
+        const resultData = {
+          answer: cleaned,
+          model: model || `${provider}-engine`,
+          level: selectedLevel.name,
+          personaLevel: resolvedLevelKey,
+        };
+        setCachedAssistantAnswer(cacheKey, resultData);
+        res.write(`data: ${JSON.stringify({ token: '', done: true, fullAnswer: cleaned, level: selectedLevel.name, personaLevel: resolvedLevelKey, model: resultData.model })}\n\n`);
+        res.end();
+        streamSucceeded = true;
+        return;
+      }
+    } catch (err) {
+      console.warn(`[Assistant Stream Engine] ${provider} stream failed, falling back to Groq:`, err.message);
+    }
+  }
+
+  // 2. Groq Cloud Engine with high-speed streaming
+  if (!streamSucceeded && config.groqApiKey) {
+    try {
+      const messages = [
+        { role: 'system', content: systemPrompt },
+      ];
+
+      if (Array.isArray(context.history) && context.history.length > 0) {
+        context.history.slice(-8).forEach((h) => {
+          if (h.role === 'user' || h.role === 'assistant') {
+            messages.push({ role: h.role, content: h.text });
+          }
+        });
+      }
+
+      messages.push({ role: 'user', content: userPrompt });
+
+      const preferred = (model && (model.startsWith('openai/') || model.startsWith('qwen/'))) ? model : 'openai/gpt-oss-120b';
+      const stream = await callGroqWithFallback((modelName) =>
+        groq.chat.completions.create({
+          model: modelName,
+          messages,
+          temperature: selectedLevel.temperature || 0.1,
+          max_tokens: 4096,
+          stream: true,
+        }),
+        preferred
+      );
+
+      for await (const chunk of stream) {
+        if (clientDisconnected) break;
+        const token = chunk.choices?.[0]?.delta?.content || '';
+        if (token) {
+          fullContent += token;
+          res.write(`data: ${JSON.stringify({ token, done: false, level: selectedLevel.name, personaLevel: resolvedLevelKey })}\n\n`);
+        }
+      }
+
+      if (clientDisconnected) return;
+
+      if (fullContent.trim()) {
+        const cleaned = fullContent.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, '').trim();
+        const resultData = {
+          answer: cleaned,
+          model: 'nova-engine',
+          level: selectedLevel.name,
+          personaLevel: resolvedLevelKey,
+        };
+        setCachedAssistantAnswer(cacheKey, resultData);
+        res.write(`data: ${JSON.stringify({ token: '', done: true, fullAnswer: cleaned, level: selectedLevel.name, personaLevel: resolvedLevelKey, model: 'nova-engine' })}\n\n`);
+        res.end();
+        streamSucceeded = true;
+        return;
+      }
+    } catch (err) {
+      console.warn('[Assistant Stream Engine] Groq stream failed, using fallback:', err.message);
+    }
+  }
+
+  // Fallback to local heuristic answer
+  if (!streamSucceeded && !clientDisconnected) {
+    const fallbackRes = await askCodeAssistant(code, language, question, context, level, options);
+    res.write(`data: ${JSON.stringify({ token: fallbackRes.answer, done: true, fullAnswer: fallbackRes.answer, level: fallbackRes.level, personaLevel: fallbackRes.personaLevel, model: fallbackRes.model })}\n\n`);
+    res.end();
+  }
+}
+
+/**
+ * Interactive AI code assistant with multi-level expertise and zero-failure fallback.
+ */
+async function askCodeAssistant(code, language = 'javascript', question = '', context = {}, level = 'auto', options = {}) {
+  const provider = options.provider || 'groq';
+  const model = options.model || '';
+  const apiKey = options.apiKey || '';
+
+  const resolvedLevelKey = (level && level !== 'auto' && AGENT_LEVEL_CONFIG[level]) 
+    ? level 
+    : detectBestPersona(question, code, context);
+  const selectedLevel = AGENT_LEVEL_CONFIG[resolvedLevelKey] || AGENT_LEVEL_CONFIG.senior;
+
+  const cacheKey = getAssistantCacheKey(code, language, question, resolvedLevelKey, provider, model);
+  const cached = getCachedAssistantAnswer(cacheKey);
+  if (cached) return cached;
+
+  const systemPrompt = `${selectedLevel.prompt}
+
+CODEPLUS NOVA — ACCURACY & HIGH-PERFORMANCE DIRECTIVES:
+- You are CODEPLUS NOVA, the AI intelligence engine powering CodePlus (Active Expert Mode: ${selectedLevel.name}).
+- GROUNDED TECHNICAL PRECISION: Analyze the specific audited code with rigorous mental AST / runtime execution. Never invent imaginary methods or libraries.
+- DIRECT ANSWER: Begin immediately with the technical answer. Zero pleasantries or role recitation.
+- STRICT NO-EMOJI RULE: Do NOT use any emojis anywhere in your response (no emojis in headings, bullet points, code comments, or text).
+- CLEAR DEMARCATION:
+  1. DIAGNOSIS & REASONING: Explain root causes or architectural trade-offs using concise markdown bullet points.
+  2. PRODUCTION-READY CODE: Provide 100% COMPLETE, SYNTACTICALLY CORRECT, RUNNABLE code in standard markdown code blocks (\`\`\`${language}\n...\n\`\`\`). NEVER use "..." or placeholders.
+  3. VERIFICATION & COMPLEXITY: State exact Big-O Time and Space bounds verified against algorithmic loops.`;
+
+  // Build rich context summary
+  const issuesText = Array.isArray(context.issues) && context.issues.length > 0
+    ? context.issues.map((iss, i) => `${i + 1}. [${(iss.severity || 'info').toUpperCase()}] ${iss.title}: ${iss.description} (Evidence: ${iss.evidence || 'N/A'})`).join('\n')
+    : 'No critical issues flagged.';
+
+  const complexityText = context.complexity
+    ? `Time: ${context.complexity.time || 'N/A'} (${context.complexity.timeExplanation || ''})\nSpace: ${context.complexity.space || 'N/A'} (${context.complexity.spaceExplanation || ''})`
+    : 'Not computed';
+
+  const metricsText = context.metrics
+    ? `Health Score: ${context.metrics.healthScore || 'N/A'}/100, Security: ${context.metrics.securityScore || 'N/A'}/100, Performance: ${context.metrics.performanceScore || 'N/A'}/100`
+    : 'N/A';
+
+  const userPrompt = `AUDITED CODE (${language.toUpperCase()}):
+\`\`\`${language}
+${code}
+\`\`\`
+
+REVIEW AUDIT CONTEXT:
+- Detected Quality Metrics: ${metricsText}
+- Complexity Bounds: ${complexityText}
+- Flagged Issues:
+${issuesText}
+${context.refactoredCode ? `\nAI REFACTORED VERSION:\n\`\`\`${language}\n${context.refactoredCode}\n\`\`\`` : ''}
+
+USER QUESTION (Agent Level: ${selectedLevel.name}):
+"${question}"
+
+Provide a direct, complete, and technically structured answer with runnable solution code formatted according to the directives above.`;
+
+  // 1. If custom provider (Claude, OpenAI, Gemini, Ollama) or custom API key is passed:
+  if (provider !== 'groq' || apiKey) {
+    try {
+      const rawContent = await callProviderCompletion({
+        provider,
+        model,
+        apiKey,
+        systemPrompt,
+        userPrompt,
+        temperature: selectedLevel.temperature || 0.1,
+        maxTokens: 4096,
+      });
+
+      let answerRaw = (rawContent || '').replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, '').trim();
+      if (answerRaw) {
+        const resultData = {
+          answer: answerRaw,
+          model: model || `${provider}-engine`,
+          level: selectedLevel.name,
+          personaLevel: resolvedLevelKey,
+        };
+        setCachedAssistantAnswer(cacheKey, resultData);
+        return resultData;
+      }
+    } catch (err) {
+      console.warn(`[Assistant Engine] ${provider} call failed. Falling back to Groq:`, err.message);
+    }
+  }
+
+  // 2. Groq Cloud Engine with preferred model fallback
+  if (config.groqApiKey) {
+    try {
       const messages = [
         { role: 'system', content: systemPrompt },
       ];
@@ -1458,25 +1992,29 @@ Provide a direct, complete, and technically structured answer with runnable solu
 
       messages.push({ role: 'user', content: userPrompt });
 
+      const preferred = (model && (model.startsWith('openai/') || model.startsWith('qwen/'))) ? model : 'openai/gpt-oss-120b';
       const completion = await callGroqWithFallback((modelName) =>
         groq.chat.completions.create({
           model: modelName,
           messages,
-          temperature: selectedLevel.temperature || 0.15,
-          max_tokens: 8192,
-        })
+          temperature: selectedLevel.temperature || 0.1,
+          max_tokens: 4096,
+        }),
+        preferred
       );
 
       let answerRaw = completion.choices?.[0]?.message?.content || 'No response generated.';
       // Cleanly strip any <think>...</think> reasoning tags so the user receives only the clear, final response
       answerRaw = answerRaw.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, '').trim();
 
-      return {
+      const resultData = {
         answer: answerRaw,
         model: completion.model || 'nova-engine',
         level: selectedLevel.name,
         personaLevel: resolvedLevelKey,
       };
+      setCachedAssistantAnswer(cacheKey, resultData);
+      return resultData;
     } catch (err) {
       console.warn('[Assistant Engine] Groq call failed, using heuristic answer:', err.message);
     }
@@ -1491,25 +2029,27 @@ Provide a direct, complete, and technically structured answer with runnable solu
   let fallbackAnswer = '';
 
   if (resolvedFallbackKey === 'beginner') {
-    fallbackAnswer = `### 📌 NOVA Junior Mentor — Code Explanation (${language.toUpperCase()})\n\n**Your Question:** ${question}\n\n**How this code works:**\n1. The code processes your input with an estimated **Time Complexity of ${complexity.time}** (${complexity.timeExplanation}).\n2. **Memory Used:** ${complexity.space} (${complexity.spaceExplanation}).\n\n**💡 Beginner-Friendly Tips:**\n- ✅ Always check that your input is not empty before operating on it.\n- ✅ Make sure variables have descriptive names so your code is easy to read.\n- ✅ Add comments explaining "why" not just "what" your code does.\n\n**⚠️ Common Pitfalls to Avoid:**\n- ❌ Don't use single-letter variable names in production code.\n- ❌ Don't ignore error handling — always wrap risky operations in try/catch.\n\n**🔬 Deeper Dive:** Try adding a unit test for boundary conditions (empty input, single element, very large input) to build confidence in your code.`;
+    fallbackAnswer = `### NOVA Junior Mentor — Code Explanation (${language.toUpperCase()})\n\n**Your Question:** ${question}\n\n**How this code works:**\n1. The code processes your input with an estimated **Time Complexity of ${complexity.time}** (${complexity.timeExplanation}).\n2. **Memory Used:** ${complexity.space} (${complexity.spaceExplanation}).\n\n**Beginner-Friendly Tips:**\n- Always check that your input is not empty before operating on it.\n- Make sure variables have descriptive names so your code is easy to read.\n- Add comments explaining "why" not just "what" your code does.\n\n**Common Pitfalls to Avoid:**\n- Don't use single-letter variable names in production code.\n- Don't ignore error handling — always wrap risky operations in try/catch.\n\n**Deeper Dive:** Try adding a unit test for boundary conditions (empty input, single element, very large input) to build confidence in your code.`;
   } else if (resolvedFallbackKey === 'architect') {
-    fallbackAnswer = `### 🏛️ NOVA Architect — Security & Complexity Assessment (${language.toUpperCase()})\n\n**Question:** ${question}\n\n**Formal Complexity & Asymptotic Bounds:**\n- **Time Complexity:** ${complexity.time} — ${complexity.timeExplanation}\n- **Space Complexity:** ${complexity.space} — ${complexity.spaceExplanation}\n\n**Security & Architectural Recommendations:**\n1. Enforce strict type validation and boundary checks on all public function interfaces.\n2. Apply CWE-compliant error handling to prevent unhandled exception leakage (CWE-209).\n3. Validate concurrency safety and thread isolation for horizontal scaling.\n4. Ensure all external inputs are sanitized against injection vectors (OWASP A03:2021).\n5. Add rate limiting and circuit breakers for external API dependencies.`;
+    fallbackAnswer = `### NOVA Architect — Security & Complexity Assessment (${language.toUpperCase()})\n\n**Question:** ${question}\n\n**Formal Complexity & Asymptotic Bounds:**\n- **Time Complexity:** ${complexity.time} — ${complexity.timeExplanation}\n- **Space Complexity:** ${complexity.space} — ${complexity.spaceExplanation}\n\n**Security & Architectural Recommendations:**\n1. Enforce strict type validation and boundary checks on all public function interfaces.\n2. Apply CWE-compliant error handling to prevent unhandled exception leakage (CWE-209).\n3. Validate concurrency safety and thread isolation for horizontal scaling.\n4. Ensure all external inputs are sanitized against injection vectors (OWASP A03:2021).\n5. Add rate limiting and circuit breakers for external API dependencies.`;
   } else if (resolvedFallbackKey === 'optimizer') {
-    fallbackAnswer = `### ⚡ NOVA Optimizer — Performance Analysis (${language.toUpperCase()})\n\n**Question:** ${question}\n\n**Current Algorithmic Bounds:**\n\n| Metric | Current | Target | Strategy |\n|--------|---------|--------|----------|\n| Time | ${complexity.time} | O(n) or better | HashMap/Two-Pointer |\n| Space | ${complexity.space} | O(1) if possible | In-place mutation |\n\n**Optimization Opportunities:**\n1. Convert nested lookups from O(n²) to O(n) using HashMaps/Sets for O(1) amortized lookup.\n2. Eliminate redundant array allocations — pass buffers or modify in-place.\n3. Apply early-exit conditions for empty or single-element inputs to avoid unnecessary computation.\n4. Consider cache-friendly access patterns for improved spatial locality.`;
+    fallbackAnswer = `### NOVA Optimizer — Performance Analysis (${language.toUpperCase()})\n\n**Question:** ${question}\n\n**Current Algorithmic Bounds:**\n\n| Metric | Current | Target | Strategy |\n|--------|---------|--------|----------|\n| Time | ${complexity.time} | O(n) or better | HashMap/Two-Pointer |\n| Space | ${complexity.space} | O(1) if possible | In-place mutation |\n\n**Optimization Opportunities:**\n1. Convert nested lookups from O(n²) to O(n) using HashMaps/Sets for O(1) amortized lookup.\n2. Eliminate redundant array allocations — pass buffers or modify in-place.\n3. Apply early-exit conditions for empty or single-element inputs to avoid unnecessary computation.\n4. Consider cache-friendly access patterns for improved spatial locality.`;
   } else if (resolvedFallbackKey === 'debugger') {
-    fallbackAnswer = `### 🔍 NOVA Debugger — Root Cause Analysis (${language.toUpperCase()})\n\n**Question:** ${question}\n\n**Static Analysis Results:**\n- **Time Complexity:** ${complexity.time} (${complexity.timeExplanation})\n- **Space Complexity:** ${complexity.space} (${complexity.spaceExplanation})\n\n**Debugging Checklist:**\n1. **Input Validation:** Verify all function parameters are non-null and within expected ranges.\n2. **Boundary Conditions:** Check for off-by-one errors in loops and array indexing.\n3. **Type Safety:** Ensure no implicit type coercion causes unexpected behavior.\n4. **Error Paths:** Verify all catch/except blocks handle errors gracefully, not silently.\n\n**🛠️ Debug Strategy:** Use print/console.log statements at function entry/exit points to trace execution flow and variable states.`;
+    fallbackAnswer = `### NOVA Debugger — Root Cause Analysis (${language.toUpperCase()})\n\n**Question:** ${question}\n\n**Static Analysis Results:**\n- **Time Complexity:** ${complexity.time} (${complexity.timeExplanation})\n- **Space Complexity:** ${complexity.space} (${complexity.spaceExplanation})\n\n**Debugging Checklist:**\n1. **Input Validation:** Verify all function parameters are non-null and within expected ranges.\n2. **Boundary Conditions:** Check for off-by-one errors in loops and array indexing.\n3. **Type Safety:** Ensure no implicit type coercion causes unexpected behavior.\n4. **Error Paths:** Verify all catch/except blocks handle errors gracefully, not silently.\n\n**Debug Strategy:** Use print/console.log statements at function entry/exit points to trace execution flow and variable states.`;
   } else if (resolvedFallbackKey === 'fullstack') {
-    fallbackAnswer = `### 🌐 NOVA Full-Stack Mentor — Holistic Analysis (${language.toUpperCase()})\n\n**Question:** ${question}\n\n**Technical Evaluation:**\n- **Time Complexity:** ${complexity.time} (${complexity.timeExplanation})\n- **Space Complexity:** ${complexity.space} (${complexity.spaceExplanation})\n\n**Full-Stack Considerations:**\n1. **Frontend Impact:** Ensure API response shapes match frontend TypeScript interfaces.\n2. **Backend Resilience:** Add input validation middleware, structured error responses, and request logging.\n3. **Database Layer:** Verify query efficiency — avoid N+1 queries, add proper indexing.\n4. **DevOps:** Ensure environment variables are externalized, never hardcoded in source.\n\n**🗺️ Next Steps:** Consider adding integration tests that validate the full request lifecycle from HTTP request to database query to response serialization.`;
+    fallbackAnswer = `### NOVA Full-Stack Mentor — Holistic Analysis (${language.toUpperCase()})\n\n**Question:** ${question}\n\n**Technical Evaluation:**\n- **Time Complexity:** ${complexity.time} (${complexity.timeExplanation})\n- **Space Complexity:** ${complexity.space} (${complexity.spaceExplanation})\n\n**Full-Stack Considerations:**\n1. **Frontend Impact:** Ensure API response shapes match frontend TypeScript interfaces.\n2. **Backend Resilience:** Add input validation middleware, structured error responses, and request logging.\n3. **Database Layer:** Verify query efficiency — avoid N+1 queries, add proper indexing.\n4. **DevOps:** Ensure environment variables are externalized, never hardcoded in source.\n\n**Next Steps:** Consider adding integration tests that validate the full request lifecycle from HTTP request to database query to response serialization.`;
   } else {
-    fallbackAnswer = `### 💻 NOVA Senior Engineer — Code Review (${language.toUpperCase()})\n\n**Question:** ${question}\n\n**Technical Evaluation:**\n- **Time Complexity:** ${complexity.time} (${complexity.timeExplanation})\n- **Space Complexity:** ${complexity.space} (${complexity.spaceExplanation})\n\n**Production-Ready Checklist:**\n1. Handle edge cases (null, empty arrays, division by zero) explicitly with early returns.\n2. Ensure clean separation of concerns and modular function signatures.\n3. Add unit tests with boundary condition assertions (Arrange-Act-Assert pattern).\n4. Use descriptive error messages that help debugging without leaking internals.\n5. Apply consistent code formatting and naming conventions.`;
+    fallbackAnswer = `### NOVA Senior Engineer — Code Review (${language.toUpperCase()})\n\n**Question:** ${question}\n\n**Technical Evaluation:**\n- **Time Complexity:** ${complexity.time} (${complexity.timeExplanation})\n- **Space Complexity:** ${complexity.space} (${complexity.spaceExplanation})\n\n**Production-Ready Checklist:**\n1. Handle edge cases (null, empty arrays, division by zero) explicitly with early returns.\n2. Ensure clean separation of concerns and modular function signatures.\n3. Add unit tests with boundary condition assertions (Arrange-Act-Assert pattern).\n4. Use descriptive error messages that help debugging without leaking internals.\n5. Apply consistent code formatting and naming conventions.`;
   }
 
-  return {
+  const fallbackResult = {
     answer: fallbackAnswer,
     model: 'nova-local-engine',
     level: fallbackLevel.name,
     personaLevel: resolvedFallbackKey,
   };
+  setCachedAssistantAnswer(cacheKey, fallbackResult);
+  return fallbackResult;
 }
 
 module.exports = {
@@ -1517,7 +2057,9 @@ module.exports = {
   streamCodeReview,
   buildSystemPrompt,
   askCodeAssistant,
+  streamCodeAssistant,
   generateLocalAnalysisFallback,
   deriveCodeComplexity,
   repairPartialJson,
 };
+

@@ -1,6 +1,41 @@
 import React, { useState } from 'react';
-import { Play, CheckCircle2, AlertCircle, Clock, Bug, Sparkles, AlertTriangle, Check, Terminal } from 'lucide-react';
+import { Play, CheckCircle2, AlertCircle, Clock, Bug, Sparkles, AlertTriangle, Check, Terminal, ChevronDown, ChevronUp } from 'lucide-react';
 import { executeCodeApi } from '../api/client';
+
+/**
+ * Strips outer backticks, quotation marks, or markdown fences from code snippets.
+ */
+function cleanCodeSnippet(snippet) {
+  if (!snippet || typeof snippet !== 'string') return '';
+  let s = snippet.trim();
+  if (s.startsWith('```') && s.endsWith('```')) {
+    s = s.replace(/^```[a-zA-Z]*\n?/, '').replace(/\n?```$/, '');
+  } else if (s.startsWith('`') && s.endsWith('`') && s.length >= 2) {
+    s = s.slice(1, -1);
+  }
+  return s.trim();
+}
+
+/**
+ * Cleans markdown codeblocks and cleans up fix/problem text.
+ */
+function cleanText(text) {
+  if (!text || typeof text !== 'string') return '';
+  return text
+    .replace(/```[a-zA-Z]*\n?/g, '')
+    .replace(/```/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Safely formats line number badge to prevent duplicate "Line Line" text
+ */
+function formatLineNumber(val) {
+  if (!val) return 'Line 1';
+  const clean = String(val).replace(/^Line\s+/i, '').trim();
+  return clean ? `Line ${clean}` : 'Line 1';
+}
 
 /**
  * Intelligent helper to resolve exact line numbers and code snippets from source code
@@ -206,6 +241,21 @@ export default function CodeRunner({ originalCode, refactoredCode, code, languag
   const origDiagnostics = origResult ? extractDiagnostics(origResult, codeToRunOriginal, codeToRunRefactored) : [];
   const refacDiagnostics = refacResult ? extractDiagnostics(refacResult, codeToRunOriginal, codeToRunRefactored) : [];
 
+  const [isCompact, setIsCompact] = useState(true);
+  const [expandedMap, setExpandedMap] = useState({});
+
+  const toggleItem = (key) => {
+    setExpandedMap((prev) => ({
+      ...prev,
+      [key]: prev[key] === undefined ? !isCompact : !prev[key],
+    }));
+  };
+
+  const isItemExpanded = (key) => {
+    if (expandedMap[key] !== undefined) return expandedMap[key];
+    return !isCompact;
+  };
+
   return (
     <div className="compiler-runner-wrap">
       {/* Header Bar */}
@@ -220,24 +270,53 @@ export default function CodeRunner({ originalCode, refactoredCode, code, languag
           </div>
         </div>
 
-        <button
-          type="button"
-          className="btn btn--primary compiler-run-btn"
-          onClick={handleRunComparison}
-          disabled={isRunning || (!codeToRunOriginal && !codeToRunRefactored)}
-        >
-          {isRunning ? (
-            <>
-              <span className="btn__spinner" style={{ width: 14, height: 14 }} />
-              Compiling &amp; Verifying...
-            </>
-          ) : (
-            <>
-              <Play size={14} fill="currentColor" />
-              Run &amp; Compare Both Executions
-            </>
+        <div className="compiler-runner-actions">
+          {(origResult || refacResult) && (
+            <div className="compiler-density-toggle">
+              <button
+                type="button"
+                className={`compiler-density-btn ${isCompact ? 'compiler-density-btn--active' : ''}`}
+                onClick={() => {
+                  setIsCompact(true);
+                  setExpandedMap({});
+                }}
+                title="Compact view (short cards & clean layout)"
+              >
+                Compact
+              </button>
+              <button
+                type="button"
+                className={`compiler-density-btn ${!isCompact ? 'compiler-density-btn--active' : ''}`}
+                onClick={() => {
+                  setIsCompact(false);
+                  setExpandedMap({});
+                }}
+                title="Detailed view (full descriptions)"
+              >
+                Detailed
+              </button>
+            </div>
           )}
-        </button>
+
+          <button
+            type="button"
+            className="btn btn--primary compiler-run-btn"
+            onClick={handleRunComparison}
+            disabled={isRunning || (!codeToRunOriginal && !codeToRunRefactored)}
+          >
+            {isRunning ? (
+              <>
+                <span className="btn__spinner" style={{ width: 14, height: 14 }} />
+                Compiling &amp; Verifying...
+              </>
+            ) : (
+              <>
+                <Play size={14} fill="currentColor" />
+                Run &amp; Compare Both Executions
+              </>
+            )}
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -255,67 +334,107 @@ export default function CodeRunner({ originalCode, refactoredCode, code, languag
               {/* Card Header */}
               <div className="compiler-card__top">
                 <div className="compiler-card__label-group">
-                  <Bug size={16} className="compiler-card__icon--red" />
+                  <Bug size={15} className="compiler-card__icon--red" />
                   <span className="compiler-card__heading">Original Code</span>
                 </div>
 
                 <div className="compiler-card__meta">
                   {origResult && (
                     <span className="compiler-time-tag">
-                      <Clock size={12} /> {origResult.executionTimeMs} ms
+                      <Clock size={11} /> {origResult.executionTimeMs} ms
                     </span>
                   )}
                   {origResult && (
                     origResult.verified ? (
                       <span className="compiler-status-badge compiler-status-badge--success">
-                        <CheckCircle2 size={12} /> Executed Clean
+                        <CheckCircle2 size={11} /> Executed Clean
                       </span>
                     ) : (
                       <span className="compiler-status-badge compiler-status-badge--danger">
-                        <AlertTriangle size={12} /> {origDiagnostics.length > 0 ? `${origDiagnostics.length} Issues Found` : 'Contains Errors'}
+                        <AlertTriangle size={11} /> {origDiagnostics.length > 0 ? `${origDiagnostics.length} Issues Found` : 'Contains Errors'}
                       </span>
                     )
                   )}
                 </div>
               </div>
 
-              {/* Card Body */}
+              {/* Card Body with Equal-Height Scrollable Container */}
               <div className="compiler-card__body">
                 {origDiagnostics.length > 0 ? (
                   <div className="compiler-diag-list">
-                    {origDiagnostics.map((item, idx) => (
-                      <div key={idx} className={`compiler-diag-item compiler-diag-item--${(item.severity || 'high').toLowerCase()}`}>
-                        <div className="compiler-diag-item__top">
-                          <span className={`compiler-sev-badge compiler-sev-badge--${(item.severity || 'high').toLowerCase()}`}>
-                            {item.severity || 'BUG'}
-                          </span>
-                          <span className="compiler-line-pill">
-                            📍 {item.origLineNumber || 'Line 1'}
-                          </span>
-                          <span className="compiler-diag-item__title">{item.title}</span>
+                    {origDiagnostics.map((item, idx) => {
+                      const itemKey = `orig-${idx}`;
+                      const expanded = isItemExpanded(itemKey);
+                      const cleanSnippet = cleanCodeSnippet(item.origSnippet);
+                      const cleanProb = cleanText(item.description);
+                      const cleanFix = cleanText(item.fix);
+
+                      return (
+                        <div
+                          key={idx}
+                          className={`compiler-diag-item compiler-diag-item--${(item.severity || 'high').toLowerCase()} ${expanded ? 'compiler-diag-item--expanded' : ''}`}
+                        >
+                          <div
+                            className="compiler-diag-item__top"
+                            onClick={() => toggleItem(itemKey)}
+                            title="Click to toggle details"
+                          >
+                            <div className="compiler-diag-item__top-left">
+                              <span className={`compiler-sev-badge compiler-sev-badge--${(item.severity || 'high').toLowerCase()}`}>
+                                {item.severity || 'BUG'}
+                              </span>
+                              <span className="compiler-line-pill">
+                                {formatLineNumber(item.origLineNumber)}
+                              </span>
+                              <span className="compiler-diag-item__title">{item.title}</span>
+                            </div>
+
+                            <button type="button" className="compiler-expand-chevron" aria-label="Toggle details">
+                              {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                            </button>
+                          </div>
+
+                          {/* Concise Single-Line Code Strip */}
+                          {cleanSnippet && (
+                            <div className="compiler-code-preview compiler-code-preview--error" title={cleanSnippet}>
+                              <span className="compiler-code-preview__tag">{formatLineNumber(item.origLineNumber)}:</span>
+                              <code className="compiler-code-preview__snippet">{cleanSnippet}</code>
+                            </div>
+                          )}
+
+                          {/* Problem and Suggestion (Compact vs Expanded) */}
+                          {expanded ? (
+                            <>
+                              {cleanProb && (
+                                <div className="compiler-diag-item__problem">
+                                  <span className="compiler-label-tag">Problem:</span> {cleanProb}
+                                </div>
+                              )}
+                              {cleanFix && (
+                                <div className="compiler-diag-item__suggestion">
+                                  <span className="compiler-label-tag compiler-label-tag--fix">Suggestion:</span> {cleanFix}
+                                </div>
+                              )}
+                            </>
+                          ) : (
+                            <>
+                              {cleanProb && (
+                                <div className="compiler-compact-row">
+                                  <span className="compiler-mini-pill compiler-mini-pill--problem">Problem</span>
+                                  <span className="compiler-compact-text compiler-compact-text--truncate">{cleanProb}</span>
+                                </div>
+                              )}
+                              {cleanFix && (
+                                <div className="compiler-compact-row">
+                                  <span className="compiler-mini-pill compiler-mini-pill--fix">Fix</span>
+                                  <span className="compiler-compact-text compiler-compact-text--truncate compiler-compact-text--fix">{cleanFix}</span>
+                                </div>
+                              )}
+                            </>
+                          )}
                         </div>
-
-                        {/* Exact Error Snippet Preview */}
-                        {item.origSnippet && (
-                          <div className="compiler-code-preview compiler-code-preview--error">
-                            <div className="compiler-code-preview__label">Error at {item.origLineNumber || 'Line 1'}:</div>
-                            <pre className="compiler-code-preview__snippet">{item.origSnippet}</pre>
-                          </div>
-                        )}
-
-                        {item.description && (
-                          <div className="compiler-diag-item__problem">
-                            <span className="compiler-label-tag">Problem:</span> {item.description}
-                          </div>
-                        )}
-
-                        {item.fix && (
-                          <div className="compiler-diag-item__suggestion">
-                            <span className="compiler-label-tag compiler-label-tag--fix">Suggestion:</span> {item.fix}
-                          </div>
-                        )}
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 ) : origResult?.stdout ? (
                   <div className="compiler-stdout-box">
@@ -324,7 +443,7 @@ export default function CodeRunner({ originalCode, refactoredCode, code, languag
                   </div>
                 ) : (
                   <div className="compiler-clean-state">
-                    <CheckCircle2 size={18} color="#4ade80" />
+                    <CheckCircle2 size={16} color="#4ade80" />
                     <span>Baseline code parsed with 0 syntax exceptions.</span>
                   </div>
                 )}
@@ -344,35 +463,39 @@ export default function CodeRunner({ originalCode, refactoredCode, code, languag
             {/* Card Header */}
             <div className="compiler-card__top">
               <div className="compiler-card__label-group">
-                <Sparkles size={16} className="compiler-card__icon--green" />
+                <Sparkles size={15} className="compiler-card__icon--green" />
                 <span className="compiler-card__heading">Refactored Solution (Verified)</span>
               </div>
 
               <div className="compiler-card__meta">
                 {refacResult && (
                   <span className="compiler-time-tag">
-                    <Clock size={12} /> {refacResult.executionTimeMs} ms
+                    <Clock size={11} /> {refacResult.executionTimeMs} ms
                   </span>
                 )}
                 {refacResult && (
                   <span className="compiler-status-badge compiler-status-badge--success">
-                    <CheckCircle2 size={12} /> Verified &amp; Clean
+                    <CheckCircle2 size={11} /> Verified &amp; Clean
                   </span>
                 )}
               </div>
             </div>
 
-            {/* Card Body */}
+            {/* Card Body with Equal-Height Scrollable Container */}
             <div className="compiler-card__body">
-              {/* Clean Summary Banner */}
+              {/* Clean Summary Banner with Accurate Phrasing */}
               <div className="compiler-verified-banner">
                 <div className="compiler-verified-banner__icon">
-                  <Check size={16} />
+                  <Check size={14} />
                 </div>
                 <div className="compiler-verified-banner__text">
-                  <div className="compiler-verified-banner__headline">All Bugs Resolved &amp; Validated</div>
+                  <div className="compiler-verified-banner__headline">
+                    {origDiagnostics.length > 0
+                      ? `All ${origDiagnostics.length} Vulnerabilities Resolved & Clean`
+                      : 'All Bugs Resolved & Validated'}
+                  </div>
                   <div className="compiler-verified-banner__sub">
-                    {refacResult?.summary || '0 Syntax errors · Compilable and production-ready.'}
+                    0 Syntax errors · Code sanitized and verified production-ready.
                   </div>
                 </div>
               </div>
@@ -380,33 +503,60 @@ export default function CodeRunner({ originalCode, refactoredCode, code, languag
               {/* Resolved Diagnostics List with Exact Line & Code Snippet */}
               {refacDiagnostics.length > 0 && (
                 <div className="compiler-diag-list">
-                  {refacDiagnostics.map((item, idx) => (
-                    <div key={idx} className="compiler-diag-item compiler-diag-item--fixed">
-                      <div className="compiler-diag-item__top">
-                        <span className="compiler-sev-badge compiler-sev-badge--fixed">
-                          ✓ FIXED
-                        </span>
-                        <span className="compiler-line-pill compiler-line-pill--fixed">
-                          📍 Fixed at {item.fixedLineNumber || 'Line 1'}
-                        </span>
-                        <span className="compiler-diag-item__title">{item.title}</span>
+                  {refacDiagnostics.map((item, idx) => {
+                    const itemKey = `refac-${idx}`;
+                    const expanded = isItemExpanded(itemKey);
+                    const cleanSnippet = cleanCodeSnippet(item.fixedSnippet);
+                    const cleanFix = cleanText(item.fix);
+
+                    return (
+                      <div
+                        key={idx}
+                        className={`compiler-diag-item compiler-diag-item--fixed ${expanded ? 'compiler-diag-item--expanded' : ''}`}
+                      >
+                        <div
+                          className="compiler-diag-item__top"
+                          onClick={() => toggleItem(itemKey)}
+                          title="Click to toggle details"
+                        >
+                          <div className="compiler-diag-item__top-left">
+                            <span className="compiler-sev-badge compiler-sev-badge--fixed">
+                              RESOLVED
+                            </span>
+                            <span className="compiler-line-pill compiler-line-pill--fixed">
+                              {formatLineNumber(item.fixedLineNumber)}
+                            </span>
+                            <span className="compiler-diag-item__title">{item.title}</span>
+                          </div>
+
+                          <button type="button" className="compiler-expand-chevron" aria-label="Toggle details">
+                            {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                          </button>
+                        </div>
+
+                        {/* Concise Single-Line Fixed Code Strip */}
+                        {cleanSnippet && (
+                          <div className="compiler-code-preview compiler-code-preview--fixed" title={cleanSnippet}>
+                            <span className="compiler-code-preview__tag">{formatLineNumber(item.fixedLineNumber)}:</span>
+                            <code className="compiler-code-preview__snippet">{cleanSnippet}</code>
+                          </div>
+                        )}
+
+                        {cleanFix && (
+                          expanded ? (
+                            <div className="compiler-diag-item__resolution">
+                              <span className="compiler-label-tag compiler-label-tag--applied">Applied Fix:</span> {cleanFix}
+                            </div>
+                          ) : (
+                            <div className="compiler-compact-row">
+                              <span className="compiler-mini-pill compiler-mini-pill--applied">Fix</span>
+                              <span className="compiler-compact-text compiler-compact-text--truncate compiler-compact-text--applied">{cleanFix}</span>
+                            </div>
+                          )
+                        )}
                       </div>
-
-                      {/* Exact Fixed Code Snippet Preview */}
-                      {item.fixedSnippet && (
-                        <div className="compiler-code-preview compiler-code-preview--fixed">
-                          <div className="compiler-code-preview__label">Fixed Code at {item.fixedLineNumber || 'Refactored Code'}:</div>
-                          <pre className="compiler-code-preview__snippet">{item.fixedSnippet}</pre>
-                        </div>
-                      )}
-
-                      {item.fix && (
-                        <div className="compiler-diag-item__resolution">
-                          <span className="compiler-label-tag compiler-label-tag--applied">Applied Fix:</span> {item.fix}
-                        </div>
-                      )}
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
 

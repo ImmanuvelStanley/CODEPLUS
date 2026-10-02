@@ -28,3 +28,12 @@ Thumbs.db
 
 # Coverage
 coverage/
+
+# Runtime Database / User Data
+backend/data/*.json
+!backend/data/.gitkeep
+
+# Reports, PDFs & CLI outputs
+.codeplus-reports/
+*.pdf
+backend/test_e2e_review.js

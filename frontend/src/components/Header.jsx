@@ -32,8 +32,9 @@ export default function Header({ onToggleHistory, historyCount }) {
 
         <div className="app-header__text-block">
           <div className="app-header__title-row">
-            <h1 className="app-header__title">
-              CODE<span className="app-header__title-accent">PLUS</span>
+            <h1 className="app-header__title" title="CODEPLUS">
+              <span className="brand-wordmark__code">CODE</span>
+              <span className="app-header__title-accent brand-wordmark__plus">PLUS</span>
             </h1>
           </div>
           <p className="app-header__subtitle">
@@ -69,3 +70,4 @@ export default function Header({ onToggleHistory, historyCount }) {
     </header>
   );
 }
+

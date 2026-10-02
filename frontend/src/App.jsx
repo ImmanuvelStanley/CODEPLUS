@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
-import { Send, StopCircle, Zap, Code2, LayoutDashboard, FileText, Sparkles, Shield, Target, Terminal, Cpu, ShieldCheck, Activity, GitCompare, Binary, ArrowRight, Copy, Check } from 'lucide-react';
+import { Send, StopCircle, Zap, Code2, FileText, Sparkles, Shield, Target, Terminal, Cpu, ShieldCheck, Activity, GitCompare, Binary, ArrowRight, Copy, Check, SlidersHorizontal, AlertTriangle } from 'lucide-react';
 import Header from './components/Header';
 import LanguageSelector from './components/LanguageSelector';
 import ReviewModeSelector from './components/ReviewModeSelector';
@@ -8,10 +8,12 @@ import ReviewPanel from './components/ReviewPanel';
 import ReviewHistory from './components/ReviewHistory';
 import GitHubImport from './components/GitHubImport';
 import RepositoryExplorer from './components/RepositoryExplorer';
+import CompareModelModal from './components/CompareModelModal';
 import { useCodeReview } from './hooks/useCodeReview';
 import { getLanguageById } from './utils/languages';
 import { autoDetectLanguage } from './utils/languageDetector';
 import { filterAndSortFiles, getAutoSelectFile } from './utils/fileFilters';
+import { fetchSharedReviewApi, getSavedAiSettings, saveAiSettings, compareReviewsApi } from './api/client';
 
 // Interactive Demo Presets for 1-click exploration
 const PRESET_SNIPPETS = {
@@ -143,6 +145,91 @@ export default function App() {
   const [repoData, setRepoData] = useState(null);
   const [autoDetectNotice, setAutoDetectNotice] = useState(null);
   const [copiedInput, setCopiedInput] = useState(false);
+  const [aiSettings, setAiSettings] = useState(() => {
+    try {
+      return typeof getSavedAiSettings === 'function' ? getSavedAiSettings() : { provider: 'groq', model: 'openai/gpt-oss-120b' };
+    } catch {
+      return { provider: 'groq', model: 'openai/gpt-oss-120b' };
+    }
+  });
+  const [comparisonData, setComparisonData] = useState(null);
+  const [isComparing, setIsComparing] = useState(false);
+  const [comparisonError, setComparisonError] = useState(null);
+  const [showCompareModal, setShowCompareModal] = useState(false);
+  const [selectedCompareModels, setSelectedCompareModels] = useState([
+    { provider: 'groq', model: 'openai/gpt-oss-120b', name: 'Groq • GPT-OSS 120B' },
+    { provider: 'claude', model: 'claude-3-5-sonnet-20241022', name: 'Claude 3.5 Sonnet' },
+    { provider: 'openai', model: 'gpt-4o', name: 'OpenAI • GPT-4o' },
+  ]);
+  const [editorHeightMode, setEditorHeightMode] = useState('standard');
+  const currentEditorHeight = editorHeightMode === 'expanded' ? '620px' : '460px';
+
+  useEffect(() => {
+    const handleSettingsChange = (e) => {
+      try {
+        setAiSettings(e.detail || (typeof getSavedAiSettings === 'function' ? getSavedAiSettings() : { provider: 'groq', model: 'openai/gpt-oss-120b' }));
+      } catch {}
+    };
+    window.addEventListener('codeplus:ai-settings-changed', handleSettingsChange);
+    return () => window.removeEventListener('codeplus:ai-settings-changed', handleSettingsChange);
+  }, []);
+
+  const handleModelSelect = (newProvider, newModel) => {
+    const defaultModels = {
+      groq: 'openai/gpt-oss-120b',
+      claude: 'claude-3-5-sonnet-20241022',
+      openai: 'gpt-4o',
+      gemini: 'gemini-2.5-flash',
+      ollama: 'qwen2.5-coder:latest',
+    };
+    const resolvedModel = newModel || defaultModels[newProvider] || '';
+    const updated = {
+      ...aiSettings,
+      provider: newProvider,
+      model: resolvedModel,
+    };
+    setAiSettings(updated);
+    saveAiSettings(updated);
+  };
+
+  const handleRunComparison = async (overrideModels) => {
+    if (!code.trim() || isComparing) return;
+    const modelsToRun =
+      Array.isArray(overrideModels) && overrideModels.length >= 2
+        ? overrideModels
+        : (selectedCompareModels && selectedCompareModels.length >= 2 ? selectedCompareModels : null);
+
+    setIsComparing(true);
+    setComparisonError(null);
+
+    const outcomeEl = document.querySelector('.results-section');
+    if (outcomeEl) {
+      outcomeEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    try {
+      const data = await compareReviewsApi({
+        code,
+        language,
+        reviewMode,
+        models: modelsToRun,
+      });
+      setComparisonData(data);
+
+      // Automatically sync Code Editor diagnostics with first successful model output
+      if (data?.models) {
+        const firstValid = Object.values(data.models).find((m) => m?.result)?.result;
+        if (firstValid) {
+          restoreReview(firstValid);
+        }
+      }
+    } catch (err) {
+      setComparisonError(err.message || 'Comparison failed.');
+    } finally {
+      setIsComparing(false);
+    }
+  };
+
 
   const {
     isLoading,
@@ -151,6 +238,7 @@ export default function App() {
     result,
     error,
     history,
+    clientIp,
     submitReview,
     submitStreamingReview,
     switchReviewMode,
@@ -162,6 +250,34 @@ export default function App() {
   } = useCodeReview();
 
   const autoDetectTimeoutRef = useRef(null);
+
+  // Load review permalink on mount if URL has ?review=ID
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const reviewId = params.get('review');
+    if (!reviewId) return;
+
+    fetchSharedReviewApi(reviewId)
+      .then((data) => {
+        if (data) {
+          if (data.language) setLanguage(data.language);
+          if (data.reviewMode) setReviewMode(data.reviewMode);
+          if (data.code) setCode(data.code);
+          if (data.result) restoreReview(data.result);
+
+          setAutoDetectNotice({
+            label: `Loaded Shared Review (${reviewId})`,
+            confidence: 100,
+          });
+          if (autoDetectTimeoutRef.current) clearTimeout(autoDetectTimeoutRef.current);
+          autoDetectTimeoutRef.current = setTimeout(() => setAutoDetectNotice(null), 4000);
+        }
+      })
+      .catch((err) => {
+        console.warn('Could not load shared review:', err.message);
+      });
+  }, [restoreReview]);
 
   const isDocFile = (filename) => {
     if (!filename) return false;
@@ -357,40 +473,15 @@ export default function App() {
 
   const handleCopyInputCode = useCallback(() => {
     if (!code) return;
-    navigator.clipboard.writeText(code);
+    if (navigator?.clipboard?.writeText) {
+      navigator.clipboard.writeText(code).catch(() => {});
+    }
     setCopiedInput(true);
     setTimeout(() => setCopiedInput(false), 2000);
   }, [code]);
 
   return (
     <div className={`app-container theme-mode-${reviewMode}`}>
-      {/* 3D Light Ambient Spatial Background */}
-      <div className="bg-spatial-3d" aria-hidden="true">
-        <div className="bg-spatial-3d__orb bg-spatial-3d__orb--1" />
-        <div className="bg-spatial-3d__orb bg-spatial-3d__orb--2" />
-        <div className="bg-spatial-3d__orb bg-spatial-3d__orb--3" />
-        
-        <div className="bg-spatial-3d__cube bg-spatial-3d__cube--1">
-          <div className="cube-face cube-face--front" />
-          <div className="cube-face cube-face--back" />
-          <div className="cube-face cube-face--right" />
-          <div className="cube-face cube-face--left" />
-          <div className="cube-face cube-face--top" />
-          <div className="cube-face cube-face--bottom" />
-        </div>
-        
-        <div className="bg-spatial-3d__cube bg-spatial-3d__cube--2">
-          <div className="cube-face cube-face--front" />
-          <div className="cube-face cube-face--back" />
-          <div className="cube-face cube-face--right" />
-          <div className="cube-face cube-face--left" />
-          <div className="cube-face cube-face--top" />
-          <div className="cube-face cube-face--bottom" />
-        </div>
-
-        <div className="bg-spatial-3d__grid-plane" />
-      </div>
-
       <Header
         onToggleHistory={() => setShowHistory(!showHistory)}
         historyCount={history.length}
@@ -447,7 +538,6 @@ export default function App() {
         {/* Interactive Demos Bar */}
         <div className="clean-demo-strip">
           <span className="clean-demo-strip__label">
-            <Sparkles size={14} className="clean-demo-strip__icon" />
             Try a quick example:
           </span>
           <div className="clean-demo-buttons">
@@ -458,7 +548,7 @@ export default function App() {
               title="Load JavaScript SQL Injection demo"
             >
               <span className="clean-demo-btn__badge">Security</span>
-              <span>SQL Injection Bug</span>
+              <span className="clean-demo-btn__text">SQL Injection Bug</span>
             </button>
 
             <button
@@ -468,7 +558,7 @@ export default function App() {
               title="Load Python Slow Nested Loop demo"
             >
               <span className="clean-demo-btn__badge clean-demo-btn__badge--amber">Speed</span>
-              <span>Slow Nested Loop</span>
+              <span className="clean-demo-btn__text">Slow Nested Loop</span>
             </button>
 
             <button
@@ -478,7 +568,7 @@ export default function App() {
               title="Load TypeScript Messy Code Refactor demo"
             >
               <span className="clean-demo-btn__badge clean-demo-btn__badge--indigo">Refactor</span>
-              <span>Messy Architecture</span>
+              <span className="clean-demo-btn__text">Messy Architecture</span>
             </button>
 
             <button
@@ -488,7 +578,7 @@ export default function App() {
               title="Load Java Unit Test Suite demo"
             >
               <span className="clean-demo-btn__badge clean-demo-btn__badge--emerald">Tests</span>
-              <span>Generate Unit Tests</span>
+              <span className="clean-demo-btn__text">Generate Unit Tests</span>
             </button>
           </div>
         </div>
@@ -497,7 +587,7 @@ export default function App() {
       {/* Control Toolbar */}
       <div className="control-toolbar">
         <div className="control-toolbar__row">
-          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 14, flexWrap: 'wrap' }}>
             <LanguageSelector selected={language} onChange={handleLanguageChange} />
             {autoDetectNotice && (
               <div
@@ -518,7 +608,7 @@ export default function App() {
                 }}
               >
                 <Sparkles size={14} color="#059669" />
-                <span>{autoDetectNotice.label.includes('Applied') ? autoDetectNotice.label : `Auto-detected: ${autoDetectNotice.label}`}</span>
+                <span>{autoDetectNotice?.label?.includes?.('Applied') ? autoDetectNotice.label : `Auto-detected: ${autoDetectNotice?.label || ''}`}</span>
               </div>
             )}
           </div>
@@ -536,8 +626,8 @@ export default function App() {
         />
       )}
 
-      {/* Main Stacked Layout */}
-      <div className="stacked-layout">
+      {/* Main Workspace Layout */}
+      <div className="workspace-layout">
         {/* TOP SECTION: Source Code / Document Input */}
         <section className="editor-section">
           <div className="section-title">
@@ -546,7 +636,7 @@ export default function App() {
           </div>
           <div className="glass-card">
             <div className="glass-card__header">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div className="glass-card__header-left">
                 <div className="glass-card__title">
                   {reviewMode === 'documentation' ? 'Document Editor (Markdown)' : 'Code Editor'}
                 </div>
@@ -554,7 +644,25 @@ export default function App() {
                   {getLanguageById(language)?.label || language}
                 </span>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div className="glass-card__header-right">
+                <div className="editor-height-toggle" title="Editor Viewport Height">
+                  <button
+                    type="button"
+                    className={`editor-height-btn ${editorHeightMode === 'standard' ? 'is-active' : ''}`}
+                    onClick={() => setEditorHeightMode('standard')}
+                    title="Standard height (460px) with internal scrolling"
+                  >
+                    Standard
+                  </button>
+                  <button
+                    type="button"
+                    className={`editor-height-btn ${editorHeightMode === 'expanded' ? 'is-active' : ''}`}
+                    onClick={() => setEditorHeightMode('expanded')}
+                    title="Expanded height (620px) with internal scrolling"
+                  >
+                    Expanded
+                  </button>
+                </div>
                 <span className="editor-stats-text">
                   {code ? code.split('\n').length : 0} lines • {code ? code.length : 0} chars
                 </span>
@@ -577,25 +685,16 @@ export default function App() {
                   )}
                 </button>
                 <label
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    fontSize: '0.78rem',
-                    color: 'var(--text-muted)',
-                    cursor: 'pointer',
-                    fontWeight: 600,
-                  }}
+                  className="editor-stream-toggle"
                   title="Stream response tokens in real-time"
                 >
                   <input
                     type="checkbox"
                     checked={useStreaming}
                     onChange={(e) => setUseStreaming(e.target.checked)}
-                    style={{ accentColor: 'var(--accent-primary)' }}
                   />
-                  <Zap size={13} />
-                  Stream Response
+                  <Zap size={13} className="editor-stream-toggle__icon" />
+                  <span>Stream Response</span>
                 </label>
               </div>
             </div>
@@ -603,58 +702,134 @@ export default function App() {
               code={code}
               onChange={handleCodeChange}
               language={language}
+              issues={result?.issues || []}
+              height={currentEditorHeight}
             />
+            <div className="editor-status-bar">
+              <div className="editor-status-bar__left">
+                <span className="editor-status-item">
+                  <span className="editor-status-dot" />
+                  {getLanguageById(language)?.label || language}
+                </span>
+                <span className="editor-status-sep editor-status-sep--secondary">•</span>
+                <span className="editor-status-item editor-status-item--secondary">UTF-8</span>
+                <span className="editor-status-sep editor-status-sep--secondary">•</span>
+                <span className="editor-status-item editor-status-item--secondary">Spaces: 4</span>
+                {result?.issues?.length > 0 && (
+                  <>
+                    <span className="editor-status-sep">•</span>
+                    <span className="editor-status-item editor-status-item--issues">
+                      <AlertTriangle size={11} style={{ marginRight: 4, verticalAlign: '-1px' }} />
+                      {result.issues.length} {result.issues.length === 1 ? 'diagnostic issue' : 'diagnostic issues'}
+                    </span>
+                  </>
+                )}
+              </div>
+              <div className="editor-status-bar__right">
+                <span className="editor-status-item">
+                  Ln {code ? code.split('\n').length : 0}, Col {code ? (code.split('\n').slice(-1)[0]?.length || 1) : 1}
+                </span>
+                <span className="editor-status-sep editor-status-sep--secondary">•</span>
+                <span className="editor-status-item editor-status-item--secondary">
+                  {editorHeightMode === 'expanded' ? '620px (Expanded)' : '460px (Standard)'}
+                </span>
+              </div>
+            </div>
           </div>
 
           {/* Action Toolbar */}
-          <div style={{ marginTop: 16, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div className="editor-actions-toolbar">
             {isLoading ? (
-              <button className="btn btn--primary btn--lg" onClick={cancelStream}>
+              <button
+                className="btn btn--action-review btn--action-cancel"
+                onClick={cancelStream}
+              >
                 <StopCircle size={18} />
-                Cancel Review
+                <span>Cancel Review</span>
               </button>
             ) : (
               <button
-                className={`btn btn--primary btn--lg${code.trim() ? ' btn--glow' : ''}`}
+                className={`btn btn--action-review${code.trim() ? ' btn--glow' : ''}`}
                 onClick={handleSubmit}
                 disabled={!code.trim()}
               >
                 {reviewMode === 'documentation' ? (
                   <>
                     <FileText size={18} />
-                    Review Documentation (README)
+                    <span>Review Documentation (README)</span>
                   </>
                 ) : (
                   <>
                     <Send size={18} />
-                    Review Source Code
+                    <span>Review Source Code</span>
                   </>
                 )}
               </button>
             )}
+            <button
+              type="button"
+              className="btn btn--action-compare"
+              onClick={() => handleRunComparison()}
+              disabled={!code.trim() || isComparing || isLoading}
+              title={`Compare review across ${selectedCompareModels.length} models (Click badge to choose models)`}
+            >
+              {isComparing ? (
+                <>
+                  <span className="btn__spinner" style={{ borderColor: 'var(--accent-primary)', borderTopColor: 'transparent' }} />
+                  <span>Evaluating Models ({selectedCompareModels.length})...</span>
+                </>
+              ) : (
+                <>
+                  <GitCompare size={18} className="btn-icon-compare" />
+                  <span>Compare Models</span>
+                  <span
+                    className="btn-model-badge"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setShowCompareModal(true);
+                    }}
+                    title="Click to choose models to compare"
+                  >
+                    <span>{selectedCompareModels.length}</span>
+                    <SlidersHorizontal size={12} />
+                  </span>
+                </>
+              )}
+            </button>
+
             {result && (
               <button className="btn btn--ghost" onClick={clearResult}>
                 Clear Output
               </button>
             )}
+
+            {comparisonData && (
+              <button className="btn btn--ghost" onClick={() => setComparisonData(null)}>
+                Clear Comparison
+              </button>
+            )}
+
+
           </div>
         </section>
 
         {/* BOTTOM SECTION: Review Analysis Outcome */}
-        <section className={`results-section${result ? ' section-fade-in' : ''}`}>
-          <div className="section-title">
-            <LayoutDashboard size={18} />
-            {reviewMode === 'documentation' ? 'Documentation Review Outcome' : 'Code Review Outcome & Analysis'}
-          </div>
+        <section className={`results-section${result || comparisonData ? ' section-fade-in' : ''}`}>
           <ReviewPanel
             result={result}
             isLoading={isLoading}
             isStreaming={isStreaming}
             streamedText={streamedText}
-            error={error}
+            error={error || comparisonError}
             originalCode={code}
             reviewMode={reviewMode}
             onApplyRefactor={handleApplyRefactor}
+            comparisonData={comparisonData}
+            isComparing={isComparing}
+            onSelectModelResult={(modelResult) => {
+              restoreReview(modelResult);
+            }}
+            onOpenModelPicker={() => setShowCompareModal(true)}
           />
         </section>
       </div>
@@ -663,6 +838,7 @@ export default function App() {
       {showHistory && (
         <ReviewHistory
           history={history}
+          clientIp={clientIp}
           onSelect={handleHistorySelect}
           onClose={() => setShowHistory(false)}
           onClear={clearHistory}
@@ -670,10 +846,23 @@ export default function App() {
         />
       )}
 
+      {/* Multi-Model Selection Modal for User Custom Choice */}
+      <CompareModelModal
+        isOpen={showCompareModal}
+        onClose={() => setShowCompareModal(false)}
+        selectedModels={selectedCompareModels}
+        onConfirmComparison={(chosenModels) => {
+          setSelectedCompareModels(chosenModels);
+          handleRunComparison(chosenModels);
+        }}
+      />
+
       {/* Professional Footer */}
       <footer className="app-footer">
-        <span>Powered by</span>
-        <span className="app-footer__brand">CODEPLUS</span>
+        <span className="app-footer__brand">
+          <span>CODE</span>
+          <span className="app-footer__brand-accent">PLUS</span>
+        </span>
         <span className="app-footer__dot" />
         <span>Enterprise Code Intelligence</span>
         <span className="app-footer__dot" />

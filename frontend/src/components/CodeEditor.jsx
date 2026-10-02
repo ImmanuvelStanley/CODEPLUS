@@ -1,28 +1,51 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef } from 'react';
 import CodeMirror from '@uiw/react-codemirror';
 import { getLanguageById } from '../utils/languages';
+import { createDiagnosticsExtension } from '../utils/codemirrorDiagnostics';
 
-export default function CodeEditor({ code, onChange, language, readOnly = false }) {
+export default function CodeEditor({
+  code,
+  onChange,
+  language,
+  readOnly = false,
+  issues = [],
+  height = '460px',
+  minHeight = '320px',
+  maxHeight = '480px',
+}) {
+  const editorRef = useRef(null);
+
   const extensions = useMemo(() => {
     const lang = getLanguageById(language);
+    const exts = [];
     try {
       const ext = lang.extension();
-      return [ext];
-    } catch {
-      return [];
+      if (ext) exts.push(ext);
+    } catch {}
+
+    if (issues && issues.length > 0) {
+      const diagExt = createDiagnosticsExtension(issues);
+      if (diagExt) exts.push(diagExt);
     }
-  }, [language]);
+
+    return exts;
+  }, [language, issues]);
+
+  // Determine effective height style to prevent infinite vertical runaway on long code
+  const effectiveHeight = height || '460px';
 
   return (
     <div className="editor-wrapper">
       <CodeMirror
+        ref={editorRef}
         value={code}
         onChange={onChange}
         theme="light"
         extensions={extensions}
         readOnly={readOnly}
-        height="auto"
-        minHeight="350px"
+        height={effectiveHeight}
+        minHeight={minHeight}
+        maxHeight={effectiveHeight}
         basicSetup={{
           lineNumbers: true,
           highlightActiveLineGutter: true,

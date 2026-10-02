@@ -50,7 +50,7 @@ function getLanguageLabel(langId) {
   return found ? found.label : langId.charAt(0).toUpperCase() + langId.slice(1);
 }
 
-export default function ReviewHistory({ history, onSelect, onClose, onClear, onDeleteOne }) {
+export default function ReviewHistory({ history, clientIp, onSelect, onClose, onClear, onDeleteOne }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFilter, setSelectedFilter] = useState('all');
   const [showClearConfirm, setShowClearConfirm] = useState(false);
@@ -111,9 +111,16 @@ export default function ReviewHistory({ history, onSelect, onClose, onClear, onD
               <Clock size={18} />
             </div>
             <div>
-              <h2 className="history-drawer__title">Review History</h2>
+              <div className="history-drawer__title-row">
+                <h2 className="history-drawer__title">Review History</h2>
+                <div className="history-device-badge" title={`Isolated session for IP: ${clientIp || '127.0.0.1'}`}>
+                  <span className="history-device-badge__dot" />
+                  <span className="history-device-badge__ip">{clientIp || '127.0.0.1'}</span>
+                  <span className="history-device-badge__pill">Device Isolated</span>
+                </div>
+              </div>
               <p className="history-drawer__subtitle">
-                {history.length} {history.length === 1 ? 'saved review' : 'saved reviews'}
+                {history.length} {history.length === 1 ? 'saved review' : 'saved reviews'} • Unique to your device IP
               </p>
             </div>
           </div>
@@ -218,7 +225,7 @@ export default function ReviewHistory({ history, onSelect, onClose, onClear, onD
               </div>
               <h3 className="history-empty-state__title">No Review History Yet</h3>
               <p className="history-empty-state__desc">
-                When you run code reviews or security audits, they will be automatically saved here for quick reference and restoration.
+                When you run code reviews or security audits, they are automatically saved here uniquely for your device IP ({clientIp || '127.0.0.1'}). Other devices and concurrent users will never see or mix with your reviews.
               </p>
             </div>
           ) : filteredHistory.length === 0 ? (
@@ -367,6 +374,17 @@ export default function ReviewHistory({ history, onSelect, onClose, onClear, onD
               })}
             </div>
           )}
+        </div>
+
+        {/* Drawer Footer with IP Privacy Verification */}
+        <div className="history-drawer__footer">
+          <div className="history-drawer__footer-security">
+            <span className="history-drawer__footer-dot" />
+            <span className="history-drawer__footer-text">
+              Device IP Isolation: <strong>{clientIp || '127.0.0.1'}</strong>
+            </span>
+          </div>
+          <span className="history-drawer__footer-note">Reviews never mix with concurrent users</span>
         </div>
       </aside>
     </>

@@ -11,14 +11,17 @@ export default defineConfig({
       '/ai': {
         target: 'http://127.0.0.1:3000',
         changeOrigin: true,
+        xfwd: true,
       },
       '/health': {
         target: 'http://127.0.0.1:3000',
         changeOrigin: true,
+        xfwd: true,
       },
       '/api': {
         target: 'http://127.0.0.1:3000',
         changeOrigin: true,
+        xfwd: true,
       },
     },
   },

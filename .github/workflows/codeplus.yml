@@ -1,0 +1,141 @@
+name: Codeplus AI Code Quality & Security Gate
+
+on:
+  pull_request:
+    branches: [main, master, develop]
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+jobs:
+  codeplus-review:
+    name: Codeplus AI Audit & Quality Gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: |
+          npm install
+          npm --prefix backend install
+          npm --prefix frontend install
+
+      - name: Run Backend Unit & Integration Tests
+        run: npm --prefix backend test -- --passWithNoTests
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+
+      - name: Run Frontend Vitest Suite
+        run: npm --prefix frontend test -- --run
+
+      - name: Identify Modified Source Files
+        id: files
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            CHANGED_FILES=$(git diff --name-only --diff-filter=ACMRT origin/${{ github.base_ref }}...HEAD | grep -E '\.(js|jsx|ts|tsx|py|java|cpp|cs|go|rs|php)$' || true)
+          else
+            CHANGED_FILES=$(git diff --name-only --diff-filter=ACMRT HEAD~1 HEAD | grep -E '\.(js|jsx|ts|tsx|py|java|cpp|cs|go|rs|php)$' || true)
+          fi
+          echo "files<<EOF" >> $GITHUB_OUTPUT
+          echo "$CHANGED_FILES" >> $GITHUB_OUTPUT
+          echo "EOF" >> $GITHUB_OUTPUT
+
+      - name: Run Codeplus AI Security & Architecture Audit
+        id: codeplus
+        run: |
+          mkdir -p .codeplus-reports
+          COMBINED_REPORT=".codeplus-reports/pr_report.md"
+          echo "# Codeplus Enterprise Code Intelligence Audit" > $COMBINED_REPORT
+          echo "" >> $COMBINED_REPORT
+          echo "> Automated static analysis, AST security verification, and asymptotic complexity checks." >> $COMBINED_REPORT
+          echo "" >> $COMBINED_REPORT
+
+          FILES="${{ steps.files.outputs.files }}"
+          HAS_CRITICAL=0
+
+          if [ -z "$FILES" ]; then
+            echo "[OK] No supported source code changes detected in this changeset." >> $COMBINED_REPORT
+            echo "has_critical=0" >> $GITHUB_OUTPUT
+            exit 0
+          fi
+
+          for FILE in $FILES; do
+            if [ -f "$FILE" ]; then
+              echo "Auditing $FILE with Codeplus CLI..."
+              OUTPUT_MD=".codeplus-reports/$(basename $FILE).md"
+              
+              # Run Codeplus CLI in security & clean-code modes
+              node ./cli.js review "$FILE" --mode security --format markdown --output "$OUTPUT_MD" || HAS_CRITICAL=1
+              
+              if [ -f "$OUTPUT_MD" ]; then
+                cat "$OUTPUT_MD" >> $COMBINED_REPORT
+                echo -e "\n\n---\n" >> $COMBINED_REPORT
+              fi
+            fi
+          done
+
+          echo "has_critical=$HAS_CRITICAL" >> $GITHUB_OUTPUT
+          if [ "$HAS_CRITICAL" -eq 1 ]; then
+            echo "[CRITICAL] Critical or high vulnerabilities detected in audited files."
+          fi
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          AI_PROVIDER: groq
+
+      - name: Post Audit Comment to Pull Request
+        if: github.event_name == 'pull_request' && always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const path = '.codeplus-reports/pr_report.md';
+            if (fs.existsSync(path)) {
+              const body = fs.readFileSync(path, 'utf8');
+              const issue_number = context.payload.pull_request.number;
+              const owner = context.repo.owner;
+              const repo = context.repo.repo;
+
+              // Check existing comments to update or post new
+              const { data: comments } = await github.rest.issues.listComments({
+                owner,
+                repo,
+                issue_number,
+              });
+              const botComment = comments.find(c => c.body && c.body.includes('Codeplus Enterprise Code Intelligence Audit'));
+
+              if (botComment) {
+                await github.rest.issues.updateComment({
+                  owner,
+                  repo,
+                  comment_id: botComment.id,
+                  body,
+                });
+              } else {
+                await github.rest.issues.createComment({
+                  owner,
+                  repo,
+                  issue_number,
+                  body,
+                });
+              }
+            }
+
+      - name: Enforce Codeplus Quality Gate
+        if: steps.codeplus.outputs.has_critical == '1'
+        run: |
+          echo "::error::Codeplus Quality Gate Failed: High or Critical security vulnerabilities detected in PR."
+          exit 1

@@ -35,6 +35,15 @@ const reviewRequestSchema = z.object({
   reviewMode: z
     .string()
     .default('general'),
+  provider: z
+    .string()
+    .optional(),
+  model: z
+    .string()
+    .optional(),
+  apiKey: z
+    .string()
+    .optional(),
 });
 
 /**

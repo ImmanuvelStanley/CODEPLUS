@@ -1,7 +1,17 @@
 const dotenv = require('dotenv');
 const path = require('path');
+const fs = require('fs');
 
-dotenv.config({ path: path.resolve(__dirname, '../../.env') });
+const rootEnv = path.resolve(__dirname, '../../../.env');
+const backendEnv = path.resolve(__dirname, '../../.env');
+
+if (fs.existsSync(backendEnv)) {
+  dotenv.config({ path: backendEnv });
+} else if (fs.existsSync(rootEnv)) {
+  dotenv.config({ path: rootEnv });
+} else {
+  dotenv.config();
+}
 
 const config = {
   port: parseInt(process.env.PORT, 10) || 3000,

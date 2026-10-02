@@ -46,9 +46,74 @@ export function stripGitDiffSymbols(code) {
   return code;
 }
 
+/**
+ * Strips HTML diff tags (<del>, <ins>, <span>, <font>) and extracts 100% clean,
+ * unadulterated source code with proper syntax and structure.
+ */
+export function stripHtmlDiffTags(str) {
+  if (!str || typeof str !== 'string') return '';
+  let text = str;
+
+  // Check if text contains HTML diff artifacts (<del> or <ins>)
+  if (/<(?:del|ins)\b/i.test(text)) {
+    const lines = text.split('\n');
+    let inDel = false;
+    const cleanLines = [];
+
+    for (let l of lines) {
+      let line = l;
+      const hasDelOpen = /<del\b/i.test(line);
+      const hasDelClose = /<\/del>/i.test(line);
+
+      if (hasDelOpen && hasDelClose) {
+        // Line has both open and close del - remove the del segment
+        line = line.replace(/<del\b[^>]*>[\s\S]*?<\/del>/gi, '');
+        if (!line.trim()) continue; // line was purely deleted content
+      } else if (hasDelOpen) {
+        inDel = true;
+        continue;
+      } else if (inDel) {
+        if (hasDelClose) inDel = false;
+        continue;
+      }
+
+      // Strip <ins...> and </ins>
+      line = line.replace(/<\/?ins\b[^>]*\/?>/gi, '');
+      // Strip any other stray HTML tags
+      line = line.replace(/<\/?[a-zA-Z0-9]+(?:\s+[^>]*?)?\/?>/g, '');
+      // Decode HTML entities
+      line = line
+        .replace(/&amp;/g, '&')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'")
+        .replace(/&nbsp;/g, ' ');
+
+      cleanLines.push(line);
+    }
+    text = cleanLines.join('\n');
+  } else {
+    // If no <del>/<ins>, still strip any stray HTML tags
+    text = text.replace(/<\/?(?:del|ins|span|font|div|p|br|b|i|strong|em)\b[^>]*\/?>/gi, '');
+    text = text
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/&nbsp;/g, ' ');
+  }
+
+  return text;
+}
+
 export function formatCodeSyntax(code, language = '') {
   if (!code || typeof code !== 'string') return '';
   let text = code.trim();
+
+  // Strip HTML diff tags first (<del>, <ins>, etc.) so code is pure source syntax
+  text = stripHtmlDiffTags(text);
 
   // Strip wrapping markdown code fences if present
   text = text.replace(/^```(?:[a-zA-Z0-9_\-\+]+)?\s*\n?/i, '').replace(/\n?```\s*$/i, '');
@@ -179,10 +244,16 @@ function formatHtml(html) {
  * Format C-family and JavaScript / TypeScript code
  */
 function formatCStyle(code) {
+  if (!code || typeof code !== 'string') return '';
+
   let normalized = code
+    .replace(/\r\n/g, '\n')
     .replace(/\s*\{\s*/g, ' {\n')
+    .replace(/\s*\}\s*else\s*\{\s*/gi, ' } else {\n')
+    .replace(/\s*\}\s*catch\s*(\([^)]*\))\s*\{\s*/gi, ' } catch $1 {\n')
+    .replace(/\s*\}\s*finally\s*\{\s*/gi, ' } finally {\n')
     .replace(/\s*\}\s*/g, '\n}\n')
-    .replace(/;\s*(?!\s*\))/g, ';\n');
+    .replace(/;\s*(?!\s*[\)\w$])/g, ';\n');
 
   let formatted = '';
   let indent = 0;
@@ -193,13 +264,15 @@ function formatCStyle(code) {
     const trimmed = l.trim();
     if (!trimmed) return;
 
-    if (trimmed.startsWith('}')) {
+    if (trimmed.startsWith('}') || trimmed.startsWith(']') || trimmed.startsWith(')')) {
       indent = Math.max(0, indent - 1);
     }
 
     formatted += pad() + trimmed + '\n';
 
-    if (trimmed.endsWith('{')) {
+    if (trimmed.endsWith('{') && !trimmed.startsWith('{') && !trimmed.includes('}')) {
+      indent++;
+    } else if (trimmed === '{') {
       indent++;
     }
   });

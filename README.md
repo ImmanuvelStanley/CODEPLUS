@@ -1,143 +1,161 @@
-# Codeplus
+# Codeplus NOVA
 
-A modern code review and static analysis suite providing real-time feedback on security vulnerabilities, performance bottlenecks, code quality, documentation, and automated test generation.
+Enterprise AI Code Review, Static Analysis & Multi-Model Intelligence Suite providing real-time feedback on security vulnerabilities, performance bottlenecks, asymptotic complexity, maintainability, and automated remediation.
 
-![Node.js](https://img.shields.io/badge/Node.js-20%2B-green) ![React](https://img.shields.io/badge/React-19-blue) ![License](https://img.shields.io/badge/license-MIT-purple) ![Tests](https://img.shields.io/badge/tests-11%20passing-success)
-
----
-
-## Features
-
-### Review Modes
-- **Code Review**: Overall code quality and structure review
-- **Security Audit**: OWASP vulnerability detection and security remediations
-- **Performance**: Big-O complexity analysis and optimization recommendations
-- **Clean Code**: DRY principles, readability, and idiomatic refactoring
-- **Documentation**: Markdown, API documentation, and README reviews
-- **Test Generation**: Automated unit test generation
-
-### 19 Supported Languages
-Python, JavaScript, TypeScript, Java, C++, C, C#, Go, Rust, Ruby, PHP, Swift, Kotlin, Scala, R, SQL, Shell/Bash, Dart, Lua.
-
-### Built-in Tools
-- **Side-by-Side & Unified Diff**: Review differences and apply changes directly to the editor.
-- **In-Browser Sandbox**: Run code snippets and inspect output.
-- **Interactive Assistant**: Ask questions and inspect specific code blocks.
-- **GitHub Import**: Load repositories and source files directly from GitHub.
-- **History**: Local storage history with review restore.
+![Node.js](https://img.shields.io/badge/Node.js-20%2B-green) ![React](https://img.shields.io/badge/React-19-blue) ![License](https://img.shields.io/badge/license-MIT-purple) ![Tests](https://img.shields.io/badge/tests-36%20passing-success) ![Status](https://img.shields.io/badge/production-ready-brightgreen)
 
 ---
 
-## 📁 Project Structure
+## Capabilities & Architecture
+
+### Review Modes & Personas
+- **Clean Code & Maintainability**: Evaluates cyclomatic complexity, DRY principles, readability, and idiomatic refactoring.
+- **Security Audit**: OWASP Top 10 detection, SQLi/XSS vulnerability identification, and mitigation recipes.
+- **Performance Optimization**: Algorithmic complexity derivation (Big-O time and space), loop unrolling, and memory footprint analysis.
+- **Documentation Engine**: API documentation, JSDoc/Docstring coverage, and README verification.
+- **Test Generation**: Automated unit test generation for boundary conditions, edge cases, and regression suites.
+
+### Multi-Model AI Routing & BYOK (Bring Your Own Key)
+- **Groq** (Default ultra-fast inference with Llama 3.3 70B & DeepSeek R1)
+- **Anthropic Claude** (Claude 3.5 Sonnet / Claude 3.5 Haiku)
+- **OpenAI** (GPT-4o, GPT-4o Mini, o3-mini)
+- **Google Gemini** (Gemini 2.5 Flash, Gemini 1.5 Pro)
+- **Local Ollama** (Self-hosted privacy-focused DeepSeek R1 & Qwen 2.5 Coder)
+
+### Codeplus CLI & CI/CD Quality Gate
+- Direct terminal code review: `codeplus review <file>`
+- Automated GitHub Actions PR audit workflow (`.github/workflows/codeplus.yml`)
+- Quality Gate enforcement with `--fail-on-critical` and exit code verification
+
+### Built-in Developer Tools
+- **Side-by-Side & Unified Diff**: Review line-by-line differences and apply fixes directly to the active editor buffer.
+- **Sandboxed Runtime Execution**: Run JavaScript (Node.js VM) and Python 3 natively in the browser and server.
+- **Real-Time Streaming Assistant (NOVA)**: Server-Sent Events (SSE) streaming answers with automated expertise routing.
+- **Device-Isolated History**: IP-isolated user session persistence with zero cross-tenant contamination.
+- **Permanent Review Sharing**: One-click encrypted permalinks for PR comments and team discussions.
+
+---
+
+## Project Structure
 
 ```
 Codeplus/
+├── .github/workflows/
+│   └── codeplus.yml              # CI/CD Quality Gate & automated PR review workflow
+├── api/
+│   └── index.js                  # Serverless function bridge for Vercel/Netlify
 ├── backend/
 │   ├── src/
-│   │   ├── config/index.js           # Environment & security configuration
-│   │   ├── controllers/              # Route controllers (AI review, streaming, assistant)
-│   │   ├── middleware/               # Rate limiter, Zod validator, error handler
-│   │   ├── routes/                   # Express routes
-│   │   ├── services/                 # Groq AI service, compiler, GitHub integration
-│   │   └── app.js                    # Express application instance
+│   │   ├── config/index.js       # Environment & security configuration
+│   │   ├── controllers/          # AI review, streaming, assistant, and history controllers
+│   │   ├── middleware/           # Rate limiter, Zod input validator, global error handler
+│   │   ├── routes/               # Express REST & SSE endpoints
+│   │   ├── services/             # Multi-provider routing, AST complexity, VM compiler
+│   │   └── app.js                # Express application configuration
 │   ├── tests/
-│   │   └── api.test.js               # Jest integration & unit test suite (11 tests)
-│   ├── server.js                     # HTTP server entry point
-│   ├── .env.example                  # Backend environment template
-│   ├── Dockerfile                    # Multi-stage production container
+│   │   └── api.test.js           # 18 Jest unit & integration tests
+│   ├── server.js                 # HTTP server entry point with defensive startup
+│   ├── .env.example              # Environment variables template
 │   └── package.json
 ├── frontend/
 │   ├── src/
-│   │   ├── api/client.js             # Resilient API client (fetch, SSE, GitHub)
-│   │   ├── components/               # React UI components (Editor, Panel, History, etc.)
-│   │   ├── hooks/useCodeReview.js    # Custom review lifecycle hook
-│   │   ├── utils/                    # Languages, detector, AST filters, code formatter
-│   │   ├── App.jsx                   # Main application interface
-│   │   ├── main.jsx                  # React DOM entry point
-│   │   └── index.css                 # Cyber-glass design system
-│   ├── index.html                    # SEO-optimized HTML entry
-│   ├── vite.config.js                # Vite build & proxy config
-│   ├── .env.example                  # Frontend environment template
-│   ├── Dockerfile                    # Nginx production container
+│   │   ├── api/client.js         # Resilient API client (fetch, SSE streaming, BYOK headers)
+│   │   ├── components/           # Modular React components (Editor, ReviewPanel, etc.)
+│   │   ├── hooks/useCodeReview.js# Custom review lifecycle hook
+│   │   ├── utils/                # Language detection, CodeMirror diagnostics, formatters
+│   │   ├── tests/                # 13 Vitest unit & integration tests
+│   │   ├── App.jsx               # Main desktop/mobile interface
+│   │   └── index.css             # Cyber-glass vanilla CSS design system
+│   ├── index.html                # SEO-optimized HTML entry
+│   ├── vite.config.js            # Vite build, chunk isolation & reverse proxy
 │   └── package.json
-├── docker-compose.yml                # Docker compose deployment
-├── .gitignore
+├── cli.js                        # Codeplus standalone CLI tool
+├── vercel.json                   # Zero-config Vercel production deployment
+├── docker-compose.yml            # Containerized deployment manifest
 └── README.md
 ```
 
 ---
 
-## 🚀 Quick Start
+## Quick Start
 
 ### Prerequisites
 - **Node.js 20+**
-- **Groq API Key** — Obtain a key from [console.groq.com/keys](https://console.groq.com/keys)
+- **Groq API Key** — Free tier available at [console.groq.com/keys](https://console.groq.com/keys)
 
 ### 1. Environment Setup
 
 ```bash
-# Backend Environment
+# Configure backend environment
 cp backend/.env.example backend/.env
-# Edit backend/.env and configure your GROQ_API_KEY
-
-# Frontend Environment (Optional, defaults to local proxy)
-cp frontend/.env.example frontend/.env
+# Add your GROQ_API_KEY to backend/.env
 ```
 
 ### 2. Dependency Installation
 
 ```bash
-# Install backend dependencies
+npm install
 cd backend && npm install
-
-# Install frontend dependencies
 cd ../frontend && npm install
+cd ..
 ```
 
-### 3. Running Locally
+### 3. Launch Development Environment
 
 ```bash
-# Terminal 1 — Backend (Port 3000)
-cd backend && npm run dev
-
-# Terminal 2 — Frontend (Port 5173)
-cd frontend && npm run dev
+# Starts both Backend (port 3000) and Frontend (port 5173) concurrently:
+npm run dev
 ```
 
 Open **http://localhost:5173** in your browser.
 
 ---
 
-## 🐳 Docker Deployment
+## Command Line Interface (CLI)
+
+Codeplus includes an enterprise CLI for developer terminals and automated build pipelines:
 
 ```bash
-docker-compose up --build
+# Display CLI commands and flags
+node cli.js --help
+
+# Run a clean-code review on a file
+node cli.js review ./backend/server.js
+
+# Run a security audit and fail CI if high/critical issues are detected
+node cli.js review ./auth.js --mode security --fail-on-critical
+
+# Export a Markdown summary for Pull Request comments
+node cli.js review ./src/app.py --format markdown --output review.md
 ```
-- **Frontend**: `http://localhost:8080`
-- **Backend API**: `http://localhost:3000`
 
 ---
 
-## 🧪 Testing & Verification
+## Automated Test Suites
 
 ```bash
-# Run backend test suite
+# Run Backend Test Suite (18 tests: VM sandboxes, AST parsing, concurrency, routing)
 cd backend && npm test
 
-# Validate frontend production bundle
-cd frontend && npm run build
+# Run Frontend Test Suite (18 tests: streaming, infinite loop safeguards, language detection, CodeMirror diagnostics, BYOK vault)
+cd frontend && npm test -- --run
+
+# Validate Production Build
+npm run build
 ```
 
 ---
 
-## 🔒 Production Security Features
-- ✅ **Rate Limiting**: 15 requests per minute per IP address.
-- ✅ **Payload Protection**: 50KB request limit with Zod input schema validation.
-- ✅ **CORS Management**: Configurable origins for web and mobile clients.
-- ✅ **Error Sanitization**: Global error boundary preventing sensitive stack traces in production.
-- ✅ **Zero Secrets in Source**: All API keys and environment variables decoupled from version control.
+## Production Security & Resilience
+
+- **Device IP Isolation**: Histories and caches are strictly segregated by client IP to prevent multi-tenant contamination.
+- **Rate Limiting**: Sliding window rate limits prevent API flooding.
+- **Input Sanitization & Schema Validation**: Strict Zod payload validation protects API boundaries.
+- **Defensive Error Handling**: Structured JSON error formatting with no raw stack traces exposed to clients.
+- **Zero Secrets Leakage**: API credentials and secrets are strictly decoupled from client payloads.
 
 ---
 
-## 📄 License
+## License
+
 MIT License.

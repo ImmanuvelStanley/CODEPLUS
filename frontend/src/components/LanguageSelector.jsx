@@ -119,7 +119,7 @@ export default function LanguageSelector({ selected, onChange }) {
 
       {/* Animated Dropdown Menu */}
       {isOpen && (
-        <div className="lang-dropdown-panel" role="listbox" tabIndex={-1}>
+        <div className="lang-dropdown-panel" role="listbox" tabIndex={-1} style={{ backgroundColor: '#ffffff', opacity: 1 }}>
           {/* Search Header */}
           <div className="lang-dropdown-search-box">
             <Search size={14} className="lang-search-icon" />
