@@ -1876,7 +1876,7 @@ Provide a direct, complete, and technically structured answer with runnable solu
         const token = chunk.choices?.[0]?.delta?.content || '';
         if (token) {
           fullContent += token;
-          res.write(`data: ${JSON.stringify({ token, done: false, level: selectedLevel.name, personaLevel: resolvedLevelKey })}\n\n`);
+          res.write(`data: ${JSON.stringify({ token, done: false, level: selectedLevel.name, personaLevel: resolvedLevelKey, model: preferred })}\n\n`);
         }
       }
 

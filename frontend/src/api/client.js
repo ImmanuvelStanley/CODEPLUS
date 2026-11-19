@@ -348,7 +348,7 @@ export function streamCodeAssistantApi(code, language, question, context = {}, l
           try {
             const data = JSON.parse(jsonStr);
             if (data.token) {
-              onToken?.(data.token, { level: data.level, personaLevel: data.personaLevel });
+              onToken?.(data.token, { level: data.level, personaLevel: data.personaLevel, model: data.model });
             }
             if (data.done) {
               completed = true;
