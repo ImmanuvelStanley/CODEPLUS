@@ -15,9 +15,6 @@ import {
   CheckCircle2,
   AlertCircle,
   SlidersHorizontal,
-  Code2,
-  Cpu,
-  Info,
   CornerDownLeft,
 } from 'lucide-react';
 import { BRAND_CATALOG } from './ModelSelector';
@@ -84,60 +81,6 @@ const PRESETS = [
   },
 ];
 
-const CATEGORY_TABS = [
-  { id: 'all', label: 'All Engines', icon: Layers },
-  { id: 'reasoning', label: 'Deep Reasoning', icon: Brain },
-  { id: 'code', label: 'Code Specialists', icon: Code2 },
-  { id: 'speed', label: 'Speed & Lint', icon: Gauge },
-  { id: 'local', label: '100% Private (Local)', icon: Lock },
-];
-
-const matchesCategory = (brand, model, cat) => {
-  if (cat === 'all') return true;
-  if (cat === 'local') return brand.id === 'ollama';
-  const tag = (model.tag || '').toLowerCase();
-  const purpose = (model.purpose || '').toLowerCase();
-  const name = (model.name || '').toLowerCase();
-  const speed = (model.speedBadge || '').toLowerCase();
-  const id = (model.id || '').toLowerCase();
-
-  if (cat === 'reasoning') {
-    return (
-      tag.includes('reasoning') ||
-      purpose.includes('reasoning') ||
-      tag.includes('logic') ||
-      purpose.includes('audit') ||
-      name.includes('o3') ||
-      id.includes('deepseek') ||
-      name.includes('deepseek')
-    );
-  }
-  if (cat === 'code') {
-    return (
-      tag.includes('code') ||
-      tag.includes('flagship') ||
-      tag.includes('sota') ||
-      tag.includes('specialist') ||
-      purpose.includes('code') ||
-      purpose.includes('refactor') ||
-      name.includes('coder') ||
-      name.includes('sonnet')
-    );
-  }
-  if (cat === 'speed') {
-    return (
-      speed.includes('fast') ||
-      speed.includes('sub-second') ||
-      speed.includes('latency') ||
-      speed.includes('instant') ||
-      speed.includes('zero latency') ||
-      tag.includes('quick') ||
-      tag.includes('lint')
-    );
-  }
-  return true;
-};
-
 export default function CompareModelModal({
   isOpen,
   onClose,
@@ -147,13 +90,11 @@ export default function CompareModelModal({
 }) {
   const [selected, setSelected] = useState(selectedModels);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('all');
 
   useEffect(() => {
     if (isOpen) {
       setSelected(selectedModels && selectedModels.length >= 2 ? selectedModels : PRESETS[0].models);
       setSearchQuery('');
-      setSelectedCategory('all');
     }
   }, [isOpen, selectedModels]);
 
@@ -251,11 +192,6 @@ export default function CompareModelModal({
   const filteredCatalog = BRAND_CATALOG.map((brand) => {
     const q = searchQuery.toLowerCase().trim();
     const filteredModels = brand.models.filter((m) => {
-      // 1. Category filter
-      const catMatch = matchesCategory(brand, m, selectedCategory);
-      if (!catMatch) return false;
-
-      // 2. Search query filter
       if (!q) return true;
       const matchesBrand = brand.brand.toLowerCase().includes(q);
       return (
@@ -297,8 +233,8 @@ export default function CompareModelModal({
         onClick={(e) => e.stopPropagation()}
         style={{
           width: '100%',
-          maxWidth: 860,
-          maxHeight: '94vh',
+          maxWidth: 900,
+          maxHeight: '90vh',
           backgroundColor: '#ffffff',
           borderRadius: 20,
           boxShadow: '0 25px 60px -15px rgba(15, 23, 42, 0.3), 0 0 0 1px rgba(226, 232, 240, 0.8)',
@@ -311,39 +247,38 @@ export default function CompareModelModal({
         {/* Header */}
         <div
           style={{
-            padding: '20px 24px',
+            padding: '18px 24px',
             borderBottom: '1px solid #e2e8f0',
             display: 'flex',
-            alignItems: 'flex-start',
+            alignItems: 'center',
             justifyContent: 'space-between',
             gap: 16,
             background: 'linear-gradient(180deg, #fbfbfe 0%, #f8fafc 100%)',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14, flex: 1, minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14, flex: 1, minWidth: 0 }}>
             <div
               style={{
-                width: 44,
-                height: 44,
-                borderRadius: 14,
+                width: 42,
+                height: 42,
+                borderRadius: 12,
                 background: 'linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 color: '#ffffff',
-                boxShadow: '0 6px 16px rgba(79, 70, 229, 0.28)',
+                boxShadow: '0 4px 12px rgba(79, 70, 229, 0.28)',
                 flexShrink: 0,
-                marginTop: 2,
               }}
             >
-              <GitCompare size={22} strokeWidth={2.2} />
+              <GitCompare size={20} strokeWidth={2.2} />
             </div>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <h2
                   style={{
                     margin: 0,
-                    fontSize: '1.20rem',
+                    fontSize: '1.18rem',
                     fontWeight: 800,
                     color: '#0f172a',
                     fontFamily: 'var(--font-heading)',
@@ -386,11 +321,8 @@ export default function CompareModelModal({
                   </span>
                 )}
               </div>
-              <p style={{ margin: '4px 0 0', fontSize: '0.78rem', color: '#64748b', lineHeight: 1.4 }}>
-                Benchmark outputs and cross-consensus across {allAvailableModels.length} cutting-edge AI engines.
-                <span style={{ color: '#4f46e5', fontWeight: 600, marginLeft: 6 }}>
-                  Direct BYOK keys or Server Persona Fallback active (Zero API configuration required).
-                </span>
+              <p style={{ margin: '3px 0 0', fontSize: '0.78rem', color: '#64748b', lineHeight: 1.4 }}>
+                Select 2 or more AI engines to benchmark and review your code side-by-side.
               </p>
             </div>
           </div>
@@ -411,7 +343,6 @@ export default function CompareModelModal({
               justifyContent: 'center',
               transition: 'all 0.15s ease',
               flexShrink: 0,
-              marginTop: 2,
             }}
             onMouseEnter={(e) => {
               e.currentTarget.style.background = '#e2e8f0';
@@ -427,7 +358,7 @@ export default function CompareModelModal({
           </button>
         </div>
 
-        {/* Search, Categories & Presets Toolbar */}
+        {/* Search & Presets Toolbar */}
         <div
           style={{
             padding: '14px 24px',
@@ -435,11 +366,11 @@ export default function CompareModelModal({
             borderBottom: '1px solid #eef2f6',
             display: 'flex',
             flexDirection: 'column',
-            gap: 12,
+            gap: 10,
           }}
         >
-          {/* Row 1: Search Box & Category Filter Pills */}
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          {/* Row 1: Search Box & Global Actions */}
+          <div style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
             <div style={{ position: 'relative', flex: '1 1 280px', minWidth: 240 }}>
               <Search
                 size={16}
@@ -448,7 +379,7 @@ export default function CompareModelModal({
               />
               <input
                 type="text"
-                placeholder={`Search ${allAvailableModels.length} models (e.g. Claude, GPT-4o, DeepSeek R1)...`}
+                placeholder={`Search ${allAvailableModels.length} models by name or provider...`}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 style={{
@@ -501,165 +432,15 @@ export default function CompareModelModal({
               )}
             </div>
 
-            {/* Category Filter Pills */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 5,
-                overflowX: 'auto',
-                scrollbarWidth: 'none',
-                WebkitOverflowScrolling: 'touch',
-                flexWrap: 'nowrap',
-              }}
-            >
-              {CATEGORY_TABS.map((cat) => {
-                const isActive = selectedCategory === cat.id;
-                const TabIcon = cat.icon;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setSelectedCategory(cat.id)}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      padding: '6px 11px',
-                      borderRadius: 8,
-                      fontSize: '0.72rem',
-                      fontWeight: isActive ? 750 : 600,
-                      background: isActive ? '#4f46e5' : '#f8fafc',
-                      color: isActive ? '#ffffff' : '#475569',
-                      border: isActive ? '1px solid #4f46e5' : '1px solid #e2e8f0',
-                      cursor: 'pointer',
-                      transition: 'all 0.15s ease',
-                      whiteSpace: 'nowrap',
-                    }}
-                    onMouseEnter={(e) => {
-                      if (!isActive) e.currentTarget.style.background = '#eef2ff';
-                    }}
-                    onMouseLeave={(e) => {
-                      if (!isActive) e.currentTarget.style.background = '#f8fafc';
-                    }}
-                  >
-                    <TabIcon size={12} />
-                    <span>{cat.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Row 2: Presets & Global Actions */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 12,
-              flexWrap: 'wrap',
-            }}
-          >
-            {/* Presets Group */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                flex: '1 1 auto',
-                minWidth: 0,
-              }}
-            >
-              <div
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  color: '#64748b',
-                  fontSize: '0.70rem',
-                  fontWeight: 800,
-                  letterSpacing: '0.05em',
-                  textTransform: 'uppercase',
-                  flexShrink: 0,
-                  userSelect: 'none',
-                }}
-              >
-                <SlidersHorizontal size={13} />
-                <span>Presets:</span>
-              </div>
-
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  overflowX: 'auto',
-                  scrollbarWidth: 'none',
-                  WebkitOverflowScrolling: 'touch',
-                  padding: '2px 0',
-                  minWidth: 0,
-                  flex: 1,
-                }}
-              >
-                {PRESETS.map((p) => {
-                  const isMatch =
-                    p.models.length === selected.length &&
-                    p.models.every((pm) => selected.some((sm) => sm.provider === pm.provider && sm.model === pm.model));
-
-                  const PresetIcon = p.icon;
-
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => applyPreset(p.models)}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 5,
-                        padding: '5px 12px',
-                        borderRadius: 9999,
-                        fontSize: '0.73rem',
-                        fontWeight: isMatch ? 750 : 600,
-                        background: isMatch
-                          ? 'linear-gradient(135deg, #4f46e5 0%, #6366f1 100%)'
-                          : '#f8fafc',
-                        color: isMatch ? '#ffffff' : '#334155',
-                        border: isMatch ? '1px solid #4f46e5' : '1px solid #e2e8f0',
-                        cursor: 'pointer',
-                        transition: 'all 0.15s ease',
-                        boxShadow: isMatch ? '0 2px 8px rgba(79, 70, 229, 0.28)' : '0 1px 2px rgba(0,0,0,0.02)',
-                        whiteSpace: 'nowrap',
-                        flexShrink: 0,
-                      }}
-                      title={p.description}
-                    >
-                      <PresetIcon size={12} strokeWidth={isMatch ? 2.5 : 2} />
-                      <span>{p.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
             {/* Quick Bulk Actions */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                flexShrink: 0,
-                marginLeft: 'auto',
-              }}
-            >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
               <button
                 type="button"
                 onClick={selectAll}
                 style={{
-                  padding: '5px 12px',
+                  padding: '6px 12px',
                   borderRadius: 8,
-                  fontSize: '0.73rem',
+                  fontSize: '0.74rem',
                   fontWeight: 700,
                   background: '#eef2ff',
                   color: '#4338ca',
@@ -677,9 +458,9 @@ export default function CompareModelModal({
                 type="button"
                 onClick={clearAll}
                 style={{
-                  padding: '5px 12px',
+                  padding: '6px 12px',
                   borderRadius: 8,
-                  fontSize: '0.73rem',
+                  fontSize: '0.74rem',
                   fontWeight: 600,
                   background: '#ffffff',
                   color: '#64748b',
@@ -704,102 +485,81 @@ export default function CompareModelModal({
             </div>
           </div>
 
-          {/* Row 3: Active Selection Chip Tray */}
-          {selected.length > 0 && (
+          {/* Row 2: Presets */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              flexWrap: 'wrap',
+            }}
+          >
+            <div
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                color: '#64748b',
+                fontSize: '0.70rem',
+                fontWeight: 800,
+                letterSpacing: '0.04em',
+                textTransform: 'uppercase',
+                flexShrink: 0,
+                userSelect: 'none',
+              }}
+            >
+              <SlidersHorizontal size={13} />
+              <span>Presets:</span>
+            </div>
+
             <div
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 gap: 6,
                 flexWrap: 'wrap',
-                padding: '8px 12px',
-                background: '#f8fafc',
-                borderRadius: 10,
-                border: '1px solid #e2e8f0',
-                maxHeight: 84,
-                overflowY: 'auto',
+                flex: 1,
               }}
             >
-              <div
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  fontSize: '0.68rem',
-                  fontWeight: 800,
-                  color: '#4338ca',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.04em',
-                  flexShrink: 0,
-                }}
-              >
-                <CheckCircle2 size={13} color="#4f46e5" />
-                <span>Staged ({selected.length}):</span>
-              </div>
+              {PRESETS.map((p) => {
+                const isMatch =
+                  p.models.length === selected.length &&
+                  p.models.every((pm) => selected.some((sm) => sm.provider === pm.provider && sm.model === pm.model));
 
-              {selected.map((item) => (
-                <span
-                  key={`${item.provider}-${item.model}`}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    padding: '2px 8px',
-                    background: '#eef2ff',
-                    color: '#3730a3',
-                    borderRadius: 6,
-                    fontSize: '0.71rem',
-                    fontWeight: 700,
-                    border: '1px solid #c7d2fe',
-                    boxShadow: '0 1px 2px rgba(79, 70, 229, 0.06)',
-                  }}
-                >
-                  <span>{item.name}</span>
+                const PresetIcon = p.icon;
+
+                return (
                   <button
+                    key={p.id}
                     type="button"
-                    onClick={() => toggleModel(item.provider, item.model, item.name)}
+                    onClick={() => applyPreset(p.models)}
                     style={{
-                      background: 'transparent',
-                      border: 'none',
-                      cursor: 'pointer',
-                      padding: 0,
-                      color: '#6366f1',
-                      display: 'flex',
+                      display: 'inline-flex',
                       alignItems: 'center',
-                      justifyContent: 'center',
-                      borderRadius: '50%',
+                      gap: 5,
+                      padding: '5px 12px',
+                      borderRadius: 9999,
+                      fontSize: '0.73rem',
+                      fontWeight: isMatch ? 750 : 600,
+                      background: isMatch
+                        ? 'linear-gradient(135deg, #4f46e5 0%, #6366f1 100%)'
+                        : '#f8fafc',
+                      color: isMatch ? '#ffffff' : '#334155',
+                      border: isMatch ? '1px solid #4f46e5' : '1px solid #e2e8f0',
+                      cursor: 'pointer',
                       transition: 'all 0.15s ease',
+                      boxShadow: isMatch ? '0 2px 8px rgba(79, 70, 229, 0.28)' : '0 1px 2px rgba(0,0,0,0.02)',
+                      whiteSpace: 'nowrap',
                     }}
-                    onMouseEnter={(e) => (e.currentTarget.style.color = '#dc2626')}
-                    onMouseLeave={(e) => (e.currentTarget.style.color = '#6366f1')}
-                    title={`Remove ${item.name}`}
+                    title={p.description}
                   >
-                    <X size={12} strokeWidth={2.5} />
+                    <PresetIcon size={12} strokeWidth={isMatch ? 2.5 : 2} />
+                    <span>{p.label}</span>
                   </button>
-                </span>
-              ))}
-
-              <button
-                type="button"
-                onClick={clearAll}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: '#94a3b8',
-                  fontSize: '0.68rem',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  padding: '2px 6px',
-                  marginLeft: 'auto',
-                  textDecoration: 'underline',
-                }}
-                onMouseEnter={(e) => (e.currentTarget.style.color = '#ef4444')}
-                onMouseLeave={(e) => (e.currentTarget.style.color = '#94a3b8')}
-              >
-                Clear all
-              </button>
+                );
+              })}
             </div>
-          )}
+          </div>
         </div>
 
         {/* Scrollable Model Catalog */}
@@ -837,7 +597,6 @@ export default function CompareModelModal({
                 className="btn btn--secondary"
                 onClick={() => {
                   setSearchQuery('');
-                  setSelectedCategory('all');
                 }}
                 style={{ fontSize: '0.78rem', padding: '6px 16px' }}
               >
@@ -958,175 +717,168 @@ export default function CompareModelModal({
                     </div>
                   </div>
 
-                  {/* Models Grid for this Brand */}
-                  <div className="modal-brand-models-grid">
-                    {brand.models.map((m) => {
-                      const checked = isModelChecked(brand.id, m.id);
-                      const displayName = `${brand.brand} • ${m.name}`;
+                    {/* Models Grid for this Brand */}
+                    <div className="modal-brand-models-grid">
+                      {brand.models.map((m) => {
+                        const checked = isModelChecked(brand.id, m.id);
+                        const displayName = `${brand.brand} • ${m.name}`;
 
-                      return (
-                        <div
-                          key={m.id}
-                          onClick={() => toggleModel(brand.id, m.id, displayName)}
-                          style={{
-                            display: 'flex',
-                            flexDirection: 'column',
-                            justifyContent: 'space-between',
-                            minHeight: 88,
-                            padding: '12px 14px',
-                            borderRadius: 11,
-                            border: checked ? '1.5px solid #6366f1' : '1px solid #e2e8f0',
-                            background: checked
-                              ? 'linear-gradient(135deg, #fdfdff 0%, #f5f3ff 100%)'
-                              : '#ffffff',
-                            cursor: 'pointer',
-                            transition: 'all 0.15s ease',
-                            boxShadow: checked
-                              ? '0 4px 14px rgba(99, 102, 241, 0.12)'
-                              : '0 1px 2px rgba(0, 0, 0, 0.02)',
-                            position: 'relative',
-                            userSelect: 'none',
-                          }}
-                          onMouseEnter={(e) => {
-                            if (!checked) {
-                              e.currentTarget.style.borderColor = '#cbd5e1';
-                              e.currentTarget.style.boxShadow = '0 3px 10px rgba(15, 23, 42, 0.05)';
-                              e.currentTarget.style.transform = 'translateY(-1px)';
-                            }
-                          }}
-                          onMouseLeave={(e) => {
-                            if (!checked) {
-                              e.currentTarget.style.borderColor = '#e2e8f0';
-                              e.currentTarget.style.boxShadow = '0 1px 2px rgba(0, 0, 0, 0.02)';
-                              e.currentTarget.style.transform = 'none';
-                            }
-                          }}
-                        >
-                          {/* Top Row: Checkbox, Name, and Badges */}
-                          <div>
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-                                <div
-                                  style={{
-                                    width: 18,
-                                    height: 18,
-                                    borderRadius: 5,
-                                    border: checked ? '1.5px solid #4f46e5' : '1.5px solid #cbd5e1',
-                                    background: checked ? '#4f46e5' : '#ffffff',
-                                    color: '#ffffff',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    flexShrink: 0,
-                                    transition: 'all 0.15s ease',
-                                    boxShadow: checked ? '0 2px 4px rgba(79, 70, 229, 0.3)' : 'none',
-                                  }}
-                                >
-                                  {checked && <Check size={12} strokeWidth={3} />}
+                        return (
+                          <div
+                            key={m.id}
+                            onClick={() => toggleModel(brand.id, m.id, displayName)}
+                            style={{
+                              display: 'flex',
+                              flexDirection: 'column',
+                              justifyContent: 'space-between',
+                              minHeight: 90,
+                              padding: '12px 14px',
+                              borderRadius: 12,
+                              border: checked ? '1.5px solid #6366f1' : '1px solid #e2e8f0',
+                              background: checked
+                                ? 'linear-gradient(135deg, #fdfdff 0%, #f5f3ff 100%)'
+                                : '#ffffff',
+                              cursor: 'pointer',
+                              transition: 'all 0.15s ease',
+                              boxShadow: checked
+                                ? '0 4px 14px rgba(99, 102, 241, 0.12)'
+                                : '0 1px 2px rgba(0, 0, 0, 0.02)',
+                              position: 'relative',
+                              userSelect: 'none',
+                            }}
+                            onMouseEnter={(e) => {
+                              if (!checked) {
+                                e.currentTarget.style.borderColor = '#cbd5e1';
+                                e.currentTarget.style.boxShadow = '0 3px 10px rgba(15, 23, 42, 0.05)';
+                                e.currentTarget.style.transform = 'translateY(-1px)';
+                              }
+                            }}
+                            onMouseLeave={(e) => {
+                              if (!checked) {
+                                e.currentTarget.style.borderColor = '#e2e8f0';
+                                e.currentTarget.style.boxShadow = '0 1px 2px rgba(0, 0, 0, 0.02)';
+                                e.currentTarget.style.transform = 'none';
+                              }
+                            }}
+                          >
+                            {/* Top Row: Checkbox, Name, and Badges */}
+                            <div>
+                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
+                                  <div
+                                    style={{
+                                      width: 18,
+                                      height: 18,
+                                      borderRadius: 5,
+                                      border: checked ? '1.5px solid #4f46e5' : '1.5px solid #cbd5e1',
+                                      background: checked ? '#4f46e5' : '#ffffff',
+                                      color: '#ffffff',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      flexShrink: 0,
+                                      transition: 'all 0.15s ease',
+                                      boxShadow: checked ? '0 2px 4px rgba(79, 70, 229, 0.3)' : 'none',
+                                    }}
+                                  >
+                                    {checked && <Check size={12} strokeWidth={3} />}
+                                  </div>
+
+                                  <div
+                                    style={{
+                                      fontSize: '0.86rem',
+                                      fontWeight: 750,
+                                      color: checked ? '#1e1b4b' : '#0f172a',
+                                      lineHeight: 1.25,
+                                      whiteSpace: 'nowrap',
+                                      overflow: 'hidden',
+                                      textOverflow: 'ellipsis',
+                                    }}
+                                  >
+                                    {m.name}
+                                  </div>
                                 </div>
 
-                                <div
-                                  style={{
-                                    fontSize: '0.86rem',
-                                    fontWeight: 750,
-                                    color: checked ? '#1e1b4b' : '#0f172a',
-                                    lineHeight: 1.25,
-                                  }}
-                                >
-                                  {m.name}
-                                </div>
-                              </div>
-
-                              {/* Specific Metadata Tags */}
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
                                 {m.tag && (
                                   <span
                                     style={{
                                       fontSize: '0.63rem',
                                       fontWeight: 750,
-                                      padding: '2px 6px',
+                                      padding: '2px 7px',
                                       borderRadius: 4,
                                       background: checked ? '#e0e7ff' : '#f1f5f9',
                                       color: checked ? '#3730a3' : '#475569',
                                       letterSpacing: '0.02em',
+                                      whiteSpace: 'nowrap',
+                                      flexShrink: 0,
                                     }}
                                   >
                                     {m.tag}
                                   </span>
                                 )}
-                                {m.context && (
-                                  <span
-                                    style={{
-                                      fontSize: '0.62rem',
-                                      fontWeight: 700,
-                                      fontFamily: 'var(--font-mono, monospace)',
-                                      padding: '1px 5px',
-                                      borderRadius: 4,
-                                      background: '#f8fafc',
-                                      color: '#64748b',
-                                      border: '1px solid #e2e8f0',
-                                    }}
-                                    title="Context Window Size"
-                                  >
-                                    {m.context}
-                                  </span>
-                                )}
+                              </div>
+
+                              {/* Purpose Description */}
+                              <div
+                                style={{
+                                  fontSize: '0.72rem',
+                                  color: checked ? '#4338ca' : '#64748b',
+                                  marginTop: 4,
+                                  marginLeft: 27,
+                                  lineHeight: 1.4,
+                                }}
+                              >
+                                {m.purpose}
                               </div>
                             </div>
 
-                            {/* Purpose Description */}
+                            {/* Bottom Row Micro-Spec */}
                             <div
                               style={{
-                                fontSize: '0.72rem',
-                                color: checked ? '#4338ca' : '#64748b',
-                                marginTop: 6,
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                marginTop: 10,
+                                paddingTop: 8,
+                                borderTop: checked ? '1px dashed #c7d2fe' : '1px solid #f1f5f9',
                                 marginLeft: 27,
-                                lineHeight: 1.4,
+                                fontSize: '0.67rem',
                               }}
                             >
-                              {m.purpose}
+                              <span style={{ color: '#64748b', display: 'flex', alignItems: 'center', gap: 5 }}>
+                                <span
+                                  style={{
+                                    width: 6,
+                                    height: 6,
+                                    borderRadius: '50%',
+                                    background: checked ? '#10b981' : '#94a3b8',
+                                  }}
+                                />
+                                <span>{m.speedBadge || 'Standard API'}</span>
+                              </span>
+
+                              {m.context && (
+                                <span
+                                  style={{
+                                    fontSize: '0.62rem',
+                                    fontWeight: 700,
+                                    fontFamily: 'var(--font-mono, monospace)',
+                                    padding: '1px 6px',
+                                    borderRadius: 4,
+                                    background: checked ? '#ede9fe' : '#f8fafc',
+                                    color: checked ? '#5b21b6' : '#64748b',
+                                    border: checked ? '1px solid #ddd6fe' : '1px solid #e2e8f0',
+                                  }}
+                                  title="Context Window Size"
+                                >
+                                  {m.context}
+                                </span>
+                              )}
                             </div>
                           </div>
-
-                          {/* Bottom Row Micro-Spec */}
-                          <div
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              marginTop: 10,
-                              paddingTop: 8,
-                              borderTop: checked ? '1px dashed #c7d2fe' : '1px solid #f1f5f9',
-                              marginLeft: 27,
-                              fontSize: '0.67rem',
-                            }}
-                          >
-                            <span style={{ color: '#64748b', display: 'flex', alignItems: 'center', gap: 4 }}>
-                              <span
-                                style={{
-                                  width: 5,
-                                  height: 5,
-                                  borderRadius: '50%',
-                                  background: checked ? '#10b981' : '#94a3b8',
-                                }}
-                              />
-                              <span>{m.speedBadge || 'Standard API'}</span>
-                            </span>
-
-                            <span
-                              style={{
-                                fontWeight: 700,
-                                color: checked ? '#4f46e5' : '#94a3b8',
-                                transition: 'color 0.15s ease',
-                              }}
-                            >
-                              {checked ? 'Selected' : 'Click to select'}
-                            </span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+                        );
+                      })}
+                    </div>
                 </div>
               );
             })

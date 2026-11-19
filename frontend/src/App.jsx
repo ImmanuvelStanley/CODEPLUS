@@ -684,18 +684,6 @@ export default function App() {
                     </>
                   )}
                 </button>
-                <label
-                  className="editor-stream-toggle"
-                  title="Stream response tokens in real-time"
-                >
-                  <input
-                    type="checkbox"
-                    checked={useStreaming}
-                    onChange={(e) => setUseStreaming(e.target.checked)}
-                  />
-                  <Zap size={13} className="editor-stream-toggle__icon" />
-                  <span>Stream Response</span>
-                </label>
               </div>
             </div>
             <CodeEditor
