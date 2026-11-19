@@ -15,6 +15,10 @@ import {
   CheckCircle2,
   AlertCircle,
   SlidersHorizontal,
+  Code2,
+  Cpu,
+  Info,
+  CornerDownLeft,
 } from 'lucide-react';
 import { BRAND_CATALOG } from './ModelSelector';
 
@@ -32,6 +36,17 @@ const PRESETS = [
     ],
   },
   {
+    id: 'open-source',
+    label: 'Open-Source Titans',
+    icon: Sparkles,
+    description: 'DeepSeek R1 Distill, Groq Qwen 3.8 27B & Local Ollama Qwen Coder',
+    models: [
+      { provider: 'groq', model: 'deepseek-r1-distill-llama-70b', name: 'Groq • DeepSeek R1 Distill 70B' },
+      { provider: 'groq', model: 'qwen/qwen3.8-27b', name: 'Groq • Qwen 3.8 27B' },
+      { provider: 'ollama', model: 'qwen2.5-coder:latest', name: 'Local Ollama • Qwen 2.5 Coder' },
+    ],
+  },
+  {
     id: 'all-providers',
     label: 'All 5 Providers',
     icon: Layers,
@@ -41,7 +56,7 @@ const PRESETS = [
       { provider: 'claude', model: 'claude-3-5-sonnet-20241022', name: 'Claude 3.5 Sonnet' },
       { provider: 'openai', model: 'gpt-4o', name: 'OpenAI • GPT-4o' },
       { provider: 'gemini', model: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash' },
-      { provider: 'ollama', model: 'qwen2.5-coder:latest', name: 'Local Ollama Qwen' },
+      { provider: 'ollama', model: 'qwen2.5-coder:latest', name: 'Local Ollama • Qwen 2.5 Coder' },
     ],
   },
   {
@@ -62,25 +77,83 @@ const PRESETS = [
     description: 'Specialized for deep architectural auditing & algorithmic math',
     models: [
       { provider: 'groq', model: 'openai/gpt-oss-120b', name: 'Groq • GPT-OSS 120B' },
+      { provider: 'groq', model: 'deepseek-r1-distill-llama-70b', name: 'Groq • DeepSeek R1 Distill 70B' },
       { provider: 'openai', model: 'o3-mini', name: 'OpenAI • o3-mini' },
       { provider: 'gemini', model: 'gemini-1.5-pro', name: 'Gemini 1.5 Pro' },
     ],
   },
 ];
 
+const CATEGORY_TABS = [
+  { id: 'all', label: 'All Engines', icon: Layers },
+  { id: 'reasoning', label: 'Deep Reasoning', icon: Brain },
+  { id: 'code', label: 'Code Specialists', icon: Code2 },
+  { id: 'speed', label: 'Speed & Lint', icon: Gauge },
+  { id: 'local', label: '100% Private (Local)', icon: Lock },
+];
+
+const matchesCategory = (brand, model, cat) => {
+  if (cat === 'all') return true;
+  if (cat === 'local') return brand.id === 'ollama';
+  const tag = (model.tag || '').toLowerCase();
+  const purpose = (model.purpose || '').toLowerCase();
+  const name = (model.name || '').toLowerCase();
+  const speed = (model.speedBadge || '').toLowerCase();
+  const id = (model.id || '').toLowerCase();
+
+  if (cat === 'reasoning') {
+    return (
+      tag.includes('reasoning') ||
+      purpose.includes('reasoning') ||
+      tag.includes('logic') ||
+      purpose.includes('audit') ||
+      name.includes('o3') ||
+      id.includes('deepseek') ||
+      name.includes('deepseek')
+    );
+  }
+  if (cat === 'code') {
+    return (
+      tag.includes('code') ||
+      tag.includes('flagship') ||
+      tag.includes('sota') ||
+      tag.includes('specialist') ||
+      purpose.includes('code') ||
+      purpose.includes('refactor') ||
+      name.includes('coder') ||
+      name.includes('sonnet')
+    );
+  }
+  if (cat === 'speed') {
+    return (
+      speed.includes('fast') ||
+      speed.includes('sub-second') ||
+      speed.includes('latency') ||
+      speed.includes('instant') ||
+      speed.includes('zero latency') ||
+      tag.includes('quick') ||
+      tag.includes('lint')
+    );
+  }
+  return true;
+};
+
 export default function CompareModelModal({
   isOpen,
   onClose,
   selectedModels = [],
   onConfirmComparison,
+  reviewMode = 'general',
 }) {
   const [selected, setSelected] = useState(selectedModels);
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('all');
 
   useEffect(() => {
     if (isOpen) {
       setSelected(selectedModels && selectedModels.length >= 2 ? selectedModels : PRESETS[0].models);
       setSearchQuery('');
+      setSelectedCategory('all');
     }
   }, [isOpen, selectedModels]);
 
@@ -93,6 +166,28 @@ export default function CompareModelModal({
       }))
     );
   }, []);
+
+  const handleStartComparison = () => {
+    if (selected.length < 2) return;
+    onConfirmComparison(selected);
+    onClose();
+  };
+
+  // Keyboard accessibility: Escape to close, Ctrl/Cmd + Enter to trigger comparison
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        onClose();
+      } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+        if (selected.length >= 2) {
+          handleStartComparison();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, selected, onClose]);
 
   if (!isOpen) return null;
 
@@ -145,12 +240,6 @@ export default function CompareModelModal({
     }
   };
 
-  const handleStartComparison = () => {
-    if (selected.length < 2) return;
-    onConfirmComparison(selected);
-    onClose();
-  };
-
   const providerIcons = {
     groq: Zap,
     claude: Shield,
@@ -161,16 +250,22 @@ export default function CompareModelModal({
 
   const filteredCatalog = BRAND_CATALOG.map((brand) => {
     const q = searchQuery.toLowerCase().trim();
-    if (!q) return brand;
-    const matchesBrand = brand.brand.toLowerCase().includes(q);
-    const filteredModels = brand.models.filter(
-      (m) =>
+    const filteredModels = brand.models.filter((m) => {
+      // 1. Category filter
+      const catMatch = matchesCategory(brand, m, selectedCategory);
+      if (!catMatch) return false;
+
+      // 2. Search query filter
+      if (!q) return true;
+      const matchesBrand = brand.brand.toLowerCase().includes(q);
+      return (
         matchesBrand ||
         m.name.toLowerCase().includes(q) ||
         (m.purpose && m.purpose.toLowerCase().includes(q)) ||
         (m.tag && m.tag.toLowerCase().includes(q)) ||
         m.id.toLowerCase().includes(q)
-    );
+      );
+    });
     return {
       ...brand,
       models: filteredModels,
@@ -202,8 +297,8 @@ export default function CompareModelModal({
         onClick={(e) => e.stopPropagation()}
         style={{
           width: '100%',
-          maxWidth: 820,
-          maxHeight: '92vh',
+          maxWidth: 860,
+          maxHeight: '94vh',
           backgroundColor: '#ffffff',
           borderRadius: 20,
           boxShadow: '0 25px 60px -15px rgba(15, 23, 42, 0.3), 0 0 0 1px rgba(226, 232, 240, 0.8)',
@@ -272,9 +367,30 @@ export default function CompareModelModal({
                 >
                   {selected.length} Active
                 </span>
+                {reviewMode && (
+                  <span
+                    style={{
+                      fontSize: '0.68rem',
+                      fontWeight: 750,
+                      padding: '2px 8px',
+                      borderRadius: 999,
+                      background: '#f1f5f9',
+                      color: '#475569',
+                      border: '1px solid #e2e8f0',
+                      letterSpacing: '0.02em',
+                      whiteSpace: 'nowrap',
+                      textTransform: 'uppercase',
+                    }}
+                  >
+                    Focus: {reviewMode}
+                  </span>
+                )}
               </div>
               <p style={{ margin: '4px 0 0', fontSize: '0.78rem', color: '#64748b', lineHeight: 1.4 }}>
-                Benchmark outputs and inspect consensus across {allAvailableModels.length} cutting-edge AI engines
+                Benchmark outputs and cross-consensus across {allAvailableModels.length} cutting-edge AI engines.
+                <span style={{ color: '#4f46e5', fontWeight: 600, marginLeft: 6 }}>
+                  Direct BYOK keys or Server Persona Fallback active (Zero API configuration required).
+                </span>
               </p>
             </div>
           </div>
@@ -305,13 +421,13 @@ export default function CompareModelModal({
               e.currentTarget.style.background = '#f1f5f9';
               e.currentTarget.style.color = '#64748b';
             }}
-            title="Close modal"
+            title="Close modal (Esc)"
           >
             <X size={18} />
           </button>
         </div>
 
-        {/* Search & Presets Toolbar */}
+        {/* Search, Categories & Presets Toolbar */}
         <div
           style={{
             padding: '14px 24px',
@@ -322,69 +438,120 @@ export default function CompareModelModal({
             gap: 12,
           }}
         >
-          {/* Search Box */}
-          <div style={{ position: 'relative', width: '100%' }}>
-            <Search
-              size={16}
-              color="#94a3b8"
-              style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}
-            />
-            <input
-              type="text"
-              placeholder={`Search across all ${allAvailableModels.length} models (e.g. Claude, GPT-4o, DeepSeek)...`}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              style={{
-                width: '100%',
-                padding: '9px 36px 9px 38px',
-                borderRadius: 10,
-                border: '1.5px solid #e2e8f0',
-                fontSize: '0.82rem',
-                outline: 'none',
-                background: '#f8fafc',
-                color: '#0f172a',
-                boxSizing: 'border-box',
-                transition: 'all 0.15s ease',
-              }}
-              onFocus={(e) => {
-                e.target.style.background = '#ffffff';
-                e.target.style.borderColor = '#6366f1';
-                e.target.style.boxShadow = '0 0 0 3px rgba(99, 102, 241, 0.12)';
-              }}
-              onBlur={(e) => {
-                e.target.style.background = '#f8fafc';
-                e.target.style.borderColor = '#e2e8f0';
-                e.target.style.boxShadow = 'none';
-              }}
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
+          {/* Row 1: Search Box & Category Filter Pills */}
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <div style={{ position: 'relative', flex: '1 1 280px', minWidth: 240 }}>
+              <Search
+                size={16}
+                color="#94a3b8"
+                style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}
+              />
+              <input
+                type="text"
+                placeholder={`Search ${allAvailableModels.length} models (e.g. Claude, GPT-4o, DeepSeek R1)...`}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
                 style={{
-                  position: 'absolute',
-                  right: 12,
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  background: '#e2e8f0',
-                  border: 'none',
-                  borderRadius: '50%',
-                  width: 18,
-                  height: 18,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: '#475569',
+                  width: '100%',
+                  padding: '9px 36px 9px 38px',
+                  borderRadius: 10,
+                  border: '1.5px solid #e2e8f0',
+                  fontSize: '0.82rem',
+                  outline: 'none',
+                  background: '#f8fafc',
+                  color: '#0f172a',
+                  boxSizing: 'border-box',
+                  transition: 'all 0.15s ease',
                 }}
-                title="Clear search"
-              >
-                <X size={12} />
-              </button>
-            )}
+                onFocus={(e) => {
+                  e.target.style.background = '#ffffff';
+                  e.target.style.borderColor = '#6366f1';
+                  e.target.style.boxShadow = '0 0 0 3px rgba(99, 102, 241, 0.12)';
+                }}
+                onBlur={(e) => {
+                  e.target.style.background = '#f8fafc';
+                  e.target.style.borderColor = '#e2e8f0';
+                  e.target.style.boxShadow = 'none';
+                }}
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  style={{
+                    position: 'absolute',
+                    right: 12,
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    background: '#e2e8f0',
+                    border: 'none',
+                    borderRadius: '50%',
+                    width: 18,
+                    height: 18,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: '#475569',
+                  }}
+                  title="Clear search"
+                >
+                  <X size={12} />
+                </button>
+              )}
+            </div>
+
+            {/* Category Filter Pills */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 5,
+                overflowX: 'auto',
+                scrollbarWidth: 'none',
+                WebkitOverflowScrolling: 'touch',
+                flexWrap: 'nowrap',
+              }}
+            >
+              {CATEGORY_TABS.map((cat) => {
+                const isActive = selectedCategory === cat.id;
+                const TabIcon = cat.icon;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setSelectedCategory(cat.id)}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      padding: '6px 11px',
+                      borderRadius: 8,
+                      fontSize: '0.72rem',
+                      fontWeight: isActive ? 750 : 600,
+                      background: isActive ? '#4f46e5' : '#f8fafc',
+                      color: isActive ? '#ffffff' : '#475569',
+                      border: isActive ? '1px solid #4f46e5' : '1px solid #e2e8f0',
+                      cursor: 'pointer',
+                      transition: 'all 0.15s ease',
+                      whiteSpace: 'nowrap',
+                    }}
+                    onMouseEnter={(e) => {
+                      if (!isActive) e.currentTarget.style.background = '#eef2ff';
+                    }}
+                    onMouseLeave={(e) => {
+                      if (!isActive) e.currentTarget.style.background = '#f8fafc';
+                    }}
+                  >
+                    <TabIcon size={12} />
+                    <span>{cat.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          {/* Presets and Global Actions Bar */}
+          {/* Row 2: Presets & Global Actions */}
           <div
             style={{
               display: 'flex',
@@ -536,6 +703,103 @@ export default function CompareModelModal({
               </button>
             </div>
           </div>
+
+          {/* Row 3: Active Selection Chip Tray */}
+          {selected.length > 0 && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                flexWrap: 'wrap',
+                padding: '8px 12px',
+                background: '#f8fafc',
+                borderRadius: 10,
+                border: '1px solid #e2e8f0',
+                maxHeight: 84,
+                overflowY: 'auto',
+              }}
+            >
+              <div
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  fontSize: '0.68rem',
+                  fontWeight: 800,
+                  color: '#4338ca',
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.04em',
+                  flexShrink: 0,
+                }}
+              >
+                <CheckCircle2 size={13} color="#4f46e5" />
+                <span>Staged ({selected.length}):</span>
+              </div>
+
+              {selected.map((item) => (
+                <span
+                  key={`${item.provider}-${item.model}`}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    padding: '2px 8px',
+                    background: '#eef2ff',
+                    color: '#3730a3',
+                    borderRadius: 6,
+                    fontSize: '0.71rem',
+                    fontWeight: 700,
+                    border: '1px solid #c7d2fe',
+                    boxShadow: '0 1px 2px rgba(79, 70, 229, 0.06)',
+                  }}
+                >
+                  <span>{item.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => toggleModel(item.provider, item.model, item.name)}
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      cursor: 'pointer',
+                      padding: 0,
+                      color: '#6366f1',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      borderRadius: '50%',
+                      transition: 'all 0.15s ease',
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.color = '#dc2626')}
+                    onMouseLeave={(e) => (e.currentTarget.style.color = '#6366f1')}
+                    title={`Remove ${item.name}`}
+                  >
+                    <X size={12} strokeWidth={2.5} />
+                  </button>
+                </span>
+              ))}
+
+              <button
+                type="button"
+                onClick={clearAll}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  color: '#94a3b8',
+                  fontSize: '0.68rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  padding: '2px 6px',
+                  marginLeft: 'auto',
+                  textDecoration: 'underline',
+                }}
+                onMouseEnter={(e) => (e.currentTarget.style.color = '#ef4444')}
+                onMouseLeave={(e) => (e.currentTarget.style.color = '#94a3b8')}
+              >
+                Clear all
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Scrollable Model Catalog */}
@@ -563,18 +827,21 @@ export default function CompareModelModal({
             >
               <Search size={32} color="#94a3b8" style={{ margin: '0 auto 12px' }} />
               <p style={{ fontWeight: 750, color: '#0f172a', margin: '0 0 4px', fontSize: '0.94rem' }}>
-                No models matching "{searchQuery}"
+                No models matching current filters
               </p>
               <p style={{ fontSize: '0.78rem', margin: '0 0 14px' }}>
-                Try searching by provider name, model tag, or clear search to browse all models.
+                Try adjusting your search query, switching categories, or resetting filters.
               </p>
               <button
                 type="button"
                 className="btn btn--secondary"
-                onClick={() => setSearchQuery('')}
+                onClick={() => {
+                  setSearchQuery('');
+                  setSelectedCategory('all');
+                }}
                 style={{ fontSize: '0.78rem', padding: '6px 16px' }}
               >
-                Reset Search
+                Reset Filters
               </button>
             </div>
           ) : (
@@ -603,6 +870,8 @@ export default function CompareModelModal({
                       marginBottom: 14,
                       paddingBottom: 12,
                       borderBottom: '1px solid #f1f5f9',
+                      flexWrap: 'wrap',
+                      gap: 10,
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
@@ -641,7 +910,7 @@ export default function CompareModelModal({
                         </div>
                         <div style={{ fontSize: '0.71rem', color: '#64748b', marginTop: 1 }}>
                           {brand.id === 'groq'
-                            ? 'LPU Ultra-Fast Inference Cloud'
+                            ? 'LPU Ultra-Fast Inference Cloud (Persona Fallback Ready)'
                             : brand.id === 'claude'
                             ? 'Anthropic Frontier Safety & Architecture Engine'
                             : brand.id === 'openai'
@@ -805,7 +1074,7 @@ export default function CompareModelModal({
                               </div>
                             </div>
 
-                            {/* Purpose Description with consistent vertical rhythm */}
+                            {/* Purpose Description */}
                             <div
                               style={{
                                 fontSize: '0.72rem',
@@ -864,7 +1133,7 @@ export default function CompareModelModal({
           )}
         </div>
 
-        {/* Footer with Benchmark Consensus Status */}
+        {/* Footer with Benchmark Consensus Status & Actions */}
         <div
           style={{
             padding: '16px 24px',
@@ -878,7 +1147,7 @@ export default function CompareModelModal({
           }}
         >
           {/* Status on Left */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
             {selected.length >= 2 ? (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span
@@ -930,6 +1199,26 @@ export default function CompareModelModal({
                 </div>
               </div>
             )}
+
+            {/* High Model Count Advisory */}
+            {selected.length > 5 && (
+              <div
+                style={{
+                  fontSize: '0.70rem',
+                  color: '#b45309',
+                  background: '#fffbeb',
+                  padding: '4px 10px',
+                  borderRadius: 6,
+                  border: '1px solid #fef3c7',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 5,
+                }}
+              >
+                <AlertCircle size={13} />
+                <span>Comparing {selected.length} models runs in parallel. 2–5 models is optimal.</span>
+              </div>
+            )}
           </div>
 
           {/* Action Buttons on Right */}
@@ -957,7 +1246,7 @@ export default function CompareModelModal({
                 e.currentTarget.style.color = '#475569';
               }}
             >
-              Cancel
+              Cancel (Esc)
             </button>
 
             <button
@@ -999,9 +1288,27 @@ export default function CompareModelModal({
                   e.currentTarget.style.boxShadow = '0 4px 14px rgba(79, 70, 229, 0.35)';
                 }
               }}
+              title={selected.length >= 2 ? 'Start comparison (Ctrl + Enter)' : 'Select at least 2 models'}
             >
               <GitCompare size={16} strokeWidth={2.2} />
               <span>Compare Selected Models ({selected.length})</span>
+              {selected.length >= 2 && (
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 2,
+                    fontSize: '0.66rem',
+                    background: 'rgba(255, 255, 255, 0.22)',
+                    padding: '2px 5px',
+                    borderRadius: 4,
+                    marginLeft: 2,
+                  }}
+                >
+                  <CornerDownLeft size={10} />
+                  <span>↵</span>
+                </span>
+              )}
             </button>
           </div>
         </div>

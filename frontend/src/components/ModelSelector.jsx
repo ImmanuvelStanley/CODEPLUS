@@ -53,6 +53,14 @@ export const BRAND_CATALOG = [
         context: '128K',
         speedBadge: 'Balanced',
       },
+      {
+        id: 'deepseek-r1-distill-llama-70b',
+        name: 'DeepSeek R1 Distill 70B',
+        purpose: 'Open-Weights SOTA Reasoning & Algorithmic Audit',
+        tag: 'Deep Reasoning CoT',
+        context: '128K',
+        speedBadge: 'Reasoning CoT',
+      },
     ],
   },
   {

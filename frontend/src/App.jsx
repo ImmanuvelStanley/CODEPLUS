@@ -851,6 +851,7 @@ export default function App() {
         isOpen={showCompareModal}
         onClose={() => setShowCompareModal(false)}
         selectedModels={selectedCompareModels}
+        reviewMode={reviewMode}
         onConfirmComparison={(chosenModels) => {
           setSelectedCompareModels(chosenModels);
           handleRunComparison(chosenModels);
