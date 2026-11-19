@@ -33,6 +33,7 @@ import {
   FileText,
   GitCompare,
   ChevronDown,
+  SlidersHorizontal,
 } from 'lucide-react';
 import CollapsibleSection from './CollapsibleSection';
 import CodeDiffView from './CodeDiffView';
@@ -1311,10 +1312,99 @@ const AUTO_QUERY_PRESETS = [
   { text: 'Suggest clean architecture, API contracts & design patterns', icon: Globe, color: '#0891b2' },
 ];
 
+/**
+ * Automatically maps user question depth, keywords, and code characteristics
+ * to the most optimal AI intelligence model for highest accuracy.
+ */
+function resolveOptimalModelForQuestion(question = '') {
+  const q = (question || '').toLowerCase();
+
+  // 1. Deep Reasoning, Algorithmic Complexity, Formal Math, Critical Security, Concurrency
+  // Optimal: DeepSeek R1 Distill 70B (CoT)
+  if (
+    /\b(big-?o|time complexity|space complexity|asymptotic|proof|cryptograph|encrypt|hash|race condition|deadlock|concurrency|thread-safe|mutex|atomic|reentrancy|buffer overflow|heap|memory leak|owasp|injection|cwe|exploit|zero-day|threat model|formal verification)\b/i.test(q)
+  ) {
+    return {
+      provider: 'groq',
+      model: 'deepseek-r1-distill-llama-70b',
+      modelName: 'DeepSeek R1 Distill 70B',
+      tierLabel: 'Deep Reasoning CoT',
+      level: 'architect',
+    };
+  }
+
+  // 2. Code Debugging, Bug Fixing, Stack Traces, Syntax Errors, Broken Output
+  // Optimal: Qwen 3.8 27B (Code Specialist)
+  if (
+    /\b(bug|error|exception|fail|crash|traceback|fix|why is.*(failing|broken|throwing|undefined|nan)|typeerror|syntaxerror|nullpointer|segfault|debug|root cause|broken|wrong output|infinite loop|panic|test failing)\b/i.test(q)
+  ) {
+    return {
+      provider: 'groq',
+      model: 'qwen/qwen3.8-27b',
+      modelName: 'Qwen 3.8 27B',
+      tierLabel: 'Code Specialist',
+      level: 'debugger',
+    };
+  }
+
+  // 3. Performance & Asymptotic Optimization, Loops, Memory Bottlenecks
+  // Optimal: GPT-OSS 120B
+  if (
+    /\b(optimize|optimization|performance|speed up|faster|slow|bottleneck|throughput|latency|cache|cpu|allocation|in-place|parallel|batch)\b/i.test(q)
+  ) {
+    return {
+      provider: 'groq',
+      model: 'openai/gpt-oss-120b',
+      modelName: 'GPT-OSS 120B',
+      tierLabel: 'High-Capacity Reasoning',
+      level: 'optimizer',
+    };
+  }
+
+  // 4. Quick Explanations, Beginner Questions, "Explain like I'm 5", Line-by-line summary
+  // Optimal: GPT-OSS 20B (Sub-second Instant)
+  if (
+    /\b(simple terms|beginner|eli5|explain like|what does (this|line)|analogy|basics|plain english|teach me|easy|quick question|summary|overview)\b/i.test(q)
+  ) {
+    return {
+      provider: 'groq',
+      model: 'openai/gpt-oss-20b',
+      modelName: 'GPT-OSS 20B',
+      tierLabel: 'Sub-second Instant',
+      level: 'beginner',
+    };
+  }
+
+  // 5. Full-Stack, Docker, Database, API, DevOps, Cloud
+  // Optimal: Llama 3.3 70B
+  if (
+    /\b(docker|kubernetes|devops|api|rest|graphql|database|sql|postgres|mongo|schema|migration|microservice|full-?stack|deployment|ci\/cd)\b/i.test(q)
+  ) {
+    return {
+      provider: 'groq',
+      model: 'llama-3.3-70b-versatile',
+      modelName: 'Llama 3.3 70B',
+      tierLabel: 'Full-Stack Versatile',
+      level: 'fullstack',
+    };
+  }
+
+  // Default Flagship for general inquiries
+  return {
+    provider: 'groq',
+    model: 'openai/gpt-oss-120b',
+    modelName: 'GPT-OSS 120B',
+    tierLabel: 'Flagship Intelligence',
+    level: 'senior',
+  };
+}
+
 function ClaudeAssistantChat({ originalCode, language, result, onApplyRefactor }) {
   const [question, setQuestion] = useState('');
   const [chatLog, setChatLog] = useState([]);
   const [isAsking, setIsAsking] = useState(false);
+  const [isManualModelOpen, setIsManualModelOpen] = useState(false);
+  const [lastAutoDispatched, setLastAutoDispatched] = useState(null);
   const [aiSettings, setAiSettings] = useState(() => {
     try {
       return typeof getSavedAiSettings === 'function' ? getSavedAiSettings() : { provider: 'groq', model: 'openai/gpt-oss-120b' };
@@ -1366,6 +1456,18 @@ function ClaudeAssistantChat({ originalCode, language, result, onApplyRefactor }
     const query = qText || question;
     if (!query.trim() || isAsking) return;
 
+    // Automatically resolve the optimal model based on query complexity if manual override is not active
+    const optimal = resolveOptimalModelForQuestion(query);
+    const targetProvider = isManualModelOpen ? (aiSettings.provider || 'groq') : optimal.provider;
+    const targetModel = isManualModelOpen ? (aiSettings.model || optimal.model) : optimal.model;
+    const targetModelName = isManualModelOpen ? (aiSettings.model || optimal.modelName) : optimal.modelName;
+
+    setLastAutoDispatched({
+      modelName: targetModelName,
+      tierLabel: optimal.tierLabel,
+      isAuto: !isManualModelOpen,
+    });
+
     setIsAsking(true);
     const userMsg = { role: 'user', text: query, time: new Date().toLocaleTimeString() };
     const tempId = Date.now();
@@ -1373,7 +1475,10 @@ function ClaudeAssistantChat({ originalCode, language, result, onApplyRefactor }
       id: tempId,
       role: 'assistant',
       persona: 'NOVA Intelligence',
-      personaLevel: 'senior',
+      personaLevel: optimal.level,
+      model: targetModelName,
+      tierLabel: optimal.tierLabel,
+      isAutoChosen: !isManualModelOpen,
       text: '',
       isStreaming: true,
       time: new Date().toLocaleTimeString(),
@@ -1398,7 +1503,7 @@ function ClaudeAssistantChat({ originalCode, language, result, onApplyRefactor }
       language,
       query,
       contextPayload,
-      'auto',
+      optimal.level,
       {
         onToken: (token, meta) => {
           accumulatedText += token;
@@ -1427,7 +1532,9 @@ function ClaudeAssistantChat({ originalCode, language, result, onApplyRefactor }
                     text: finalData.answer || accumulatedText || 'Analysis complete.',
                     persona: finalData.level || msg.persona,
                     personaLevel: finalData.personaLevel || msg.personaLevel,
-                    model: finalData.model,
+                    model: finalData.model || targetModelName,
+                    tierLabel: optimal.tierLabel,
+                    isAutoChosen: !isManualModelOpen,
                     isStreaming: false,
                   }
                 : msg
@@ -1442,7 +1549,14 @@ function ClaudeAssistantChat({ originalCode, language, result, onApplyRefactor }
         },
         onError: async (err) => {
           try {
-            const resp = await askCodeAssistant(originalCode, language, query, contextPayload, 'auto');
+            const resp = await askCodeAssistant(
+              originalCode,
+              language,
+              query,
+              contextPayload,
+              optimal.level,
+              { provider: targetProvider, model: targetModel }
+            );
             setChatLog((prev) =>
               prev.map((msg) =>
                 msg.id === tempId
@@ -1451,7 +1565,9 @@ function ClaudeAssistantChat({ originalCode, language, result, onApplyRefactor }
                       text: resp.answer || 'Analysis complete.',
                       persona: resp.level || 'Senior Engineer',
                       personaLevel: resp.personaLevel || 'senior',
-                      model: resp.model,
+                      model: resp.model || targetModelName,
+                      tierLabel: optimal.tierLabel,
+                      isAutoChosen: !isManualModelOpen,
                       isStreaming: false,
                     }
                   : msg
@@ -1474,7 +1590,8 @@ function ClaudeAssistantChat({ originalCode, language, result, onApplyRefactor }
             setIsAsking(false);
           }
         },
-      }
+      },
+      { provider: targetProvider, model: targetModel }
     );
   };
 
@@ -1566,24 +1683,134 @@ function ClaudeAssistantChat({ originalCode, language, result, onApplyRefactor }
         )}
       </div>
 
-      {/* Dedicated, 100% Visible AI Intelligence Engine & Model Control Bar */}
+      {/* Intelligent Dynamic Model Dispatch Bar */}
       <div
         style={{
-          background: 'var(--bg-tertiary, #f8fafc)',
-          border: '1px solid var(--border-subtle, #e2e8f0)',
-          borderRadius: 'var(--radius-sm, 8px)',
-          padding: '12px 14px',
+          background: 'linear-gradient(135deg, rgba(79, 70, 229, 0.04) 0%, rgba(124, 58, 237, 0.04) 100%)',
+          border: '1px solid rgba(99, 102, 241, 0.18)',
+          borderRadius: 12,
+          padding: '11px 16px',
           boxSizing: 'border-box',
           width: '100%',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+          flexWrap: 'wrap',
         }}
       >
-        <ModelSelector
-          activeProvider={aiSettings.provider || 'groq'}
-          activeModel={aiSettings.model}
-          onSelectModel={handleModelSelect}
-          variant="inline"
-        />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 11, minWidth: 240, flex: '1 1 auto' }}>
+          <div
+            style={{
+              width: 32,
+              height: 32,
+              borderRadius: 9,
+              background: 'linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: '#ffffff',
+              boxShadow: '0 3px 8px rgba(79, 70, 229, 0.28)',
+              flexShrink: 0,
+            }}
+          >
+            <Brain size={17} />
+          </div>
+
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '0.83rem', fontWeight: 800, color: '#0f172a', letterSpacing: '-0.01em' }}>
+                Auto-Model Intelligence Dispatch
+              </span>
+              <span
+                style={{
+                  fontSize: '0.64rem',
+                  fontWeight: 800,
+                  padding: '2px 8px',
+                  borderRadius: 999,
+                  background: isManualModelOpen ? '#f1f5f9' : '#ecfdf5',
+                  color: isManualModelOpen ? '#475569' : '#059669',
+                  border: isManualModelOpen ? '1px solid #e2e8f0' : '1px solid #a7f3d0',
+                  letterSpacing: '0.03em',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                }}
+              >
+                {!isManualModelOpen && (
+                  <span
+                    style={{
+                      width: 5,
+                      height: 5,
+                      borderRadius: '50%',
+                      background: '#10b981',
+                      boxShadow: '0 0 6px #10b981',
+                    }}
+                  />
+                )}
+                {isManualModelOpen ? 'Manual Override Active' : 'Adaptive Routing Active'}
+              </span>
+            </div>
+
+            <div style={{ fontSize: '0.71rem', color: '#64748b', marginTop: 2, lineHeight: 1.35 }}>
+              {lastAutoDispatched && lastAutoDispatched.isAuto ? (
+                <span>
+                  <strong style={{ color: '#4338ca' }}>Auto-Selected for your question:</strong> {lastAutoDispatched.modelName} ({lastAutoDispatched.tierLabel})
+                </span>
+              ) : (
+                'Dynamically evaluates your question depth & routes to DeepSeek R1, GPT-OSS 120B, Qwen 3.8, or Haiku'
+              )}
+            </div>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setIsManualModelOpen(!isManualModelOpen)}
+          style={{
+            background: isManualModelOpen ? '#e0e7ff' : '#ffffff',
+            border: isManualModelOpen ? '1px solid #818cf8' : '1px solid #e2e8f0',
+            color: isManualModelOpen ? '#3730a3' : '#475569',
+            borderRadius: 8,
+            fontSize: '0.72rem',
+            fontWeight: 700,
+            padding: '6px 12px',
+            cursor: 'pointer',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 5,
+            transition: 'all 0.15s ease',
+            flexShrink: 0,
+            boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
+          }}
+          title={isManualModelOpen ? 'Hide manual picker & resume auto routing' : 'Override and manually select model'}
+        >
+          <SlidersHorizontal size={13} />
+          <span>{isManualModelOpen ? 'Switch to Auto-Routing' : 'Manual Override'}</span>
+        </button>
       </div>
+
+      {/* Manual Override Model Selector (Hidden by default) */}
+      {isManualModelOpen && (
+        <div
+          style={{
+            background: 'var(--bg-tertiary, #f8fafc)',
+            border: '1px solid var(--border-subtle, #e2e8f0)',
+            borderRadius: 'var(--radius-sm, 8px)',
+            padding: '12px 14px',
+            boxSizing: 'border-box',
+            width: '100%',
+            animation: 'fadeIn 0.2s ease',
+          }}
+        >
+          <ModelSelector
+            activeProvider={aiSettings.provider || 'groq'}
+            activeModel={aiSettings.model}
+            onSelectModel={handleModelSelect}
+            variant="inline"
+          />
+        </div>
+      )}
 
       {/* Preset Quick Query Chips */}
       <div style={{ width: '100%' }}>
@@ -1758,6 +1985,26 @@ function ClaudeAssistantChat({ originalCode, language, result, onApplyRefactor }
                     >
                       {msg.persona || msgLevelConfig.label}
                     </span>
+                    {msg.model && (
+                      <span
+                        style={{
+                          fontSize: '0.67rem',
+                          fontWeight: 750,
+                          padding: '2px 8px',
+                          borderRadius: 999,
+                          background: msg.isAutoChosen ? '#f0fdf4' : '#f8fafc',
+                          color: msg.isAutoChosen ? '#15803d' : '#475569',
+                          border: msg.isAutoChosen ? '1px solid #bbf7d0' : '1px solid #e2e8f0',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                        }}
+                        title={msg.isAutoChosen ? 'Model automatically selected based on question depth' : 'Manually selected model'}
+                      >
+                        <Cpu size={10} />
+                        <span>{msg.isAutoChosen ? `Auto: ${msg.model}` : msg.model}</span>
+                      </span>
+                    )}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     {msg.isStreaming ? (

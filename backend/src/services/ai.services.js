@@ -9,6 +9,8 @@ const DEFAULT_GROQ_MODELS = [
   'openai/gpt-oss-120b',
   'qwen/qwen3.8-27b',
   'openai/gpt-oss-20b',
+  'llama-3.3-70b-versatile',
+  'deepseek-r1-distill-llama-70b',
 ];
 
 let cachedAvailableModels = null;
@@ -1676,6 +1678,26 @@ function detectBestPersona(question = '', code = '', context = {}) {
   return 'senior';
 }
 
+/**
+ * Maps the resolved persona/query level to the highest-performing specialized model.
+ */
+function getAutoModelForPersona(resolvedLevelKey) {
+  switch (resolvedLevelKey) {
+    case 'architect':
+      return 'deepseek-r1-distill-llama-70b';
+    case 'debugger':
+      return 'qwen/qwen3.8-27b';
+    case 'optimizer':
+      return 'openai/gpt-oss-120b';
+    case 'beginner':
+      return 'openai/gpt-oss-20b';
+    case 'fullstack':
+      return 'llama-3.3-70b-versatile';
+    default:
+      return 'openai/gpt-oss-120b';
+  }
+}
+
 // ── In-Memory NOVA Assistant Query Cache ───────────────────
 const assistantQueryCache = new Map();
 const ASSISTANT_CACHE_MAX_ENTRIES = 120;
@@ -1836,7 +1858,8 @@ Provide a direct, complete, and technically structured answer with runnable solu
 
       messages.push({ role: 'user', content: userPrompt });
 
-      const preferred = (model && (model.startsWith('openai/') || model.startsWith('qwen/'))) ? model : 'openai/gpt-oss-120b';
+      const autoModel = getAutoModelForPersona(resolvedLevelKey);
+      const preferred = (model && model !== 'auto') ? model : autoModel;
       const stream = await callGroqWithFallback((modelName) =>
         groq.chat.completions.create({
           model: modelName,
@@ -1863,12 +1886,12 @@ Provide a direct, complete, and technically structured answer with runnable solu
         const cleaned = fullContent.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, '').trim();
         const resultData = {
           answer: cleaned,
-          model: 'nova-engine',
+          model: preferred,
           level: selectedLevel.name,
           personaLevel: resolvedLevelKey,
         };
         setCachedAssistantAnswer(cacheKey, resultData);
-        res.write(`data: ${JSON.stringify({ token: '', done: true, fullAnswer: cleaned, level: selectedLevel.name, personaLevel: resolvedLevelKey, model: 'nova-engine' })}\n\n`);
+        res.write(`data: ${JSON.stringify({ token: '', done: true, fullAnswer: cleaned, level: selectedLevel.name, personaLevel: resolvedLevelKey, model: preferred })}\n\n`);
         res.end();
         streamSucceeded = true;
         return;
@@ -1992,7 +2015,8 @@ Provide a direct, complete, and technically structured answer with runnable solu
 
       messages.push({ role: 'user', content: userPrompt });
 
-      const preferred = (model && (model.startsWith('openai/') || model.startsWith('qwen/'))) ? model : 'openai/gpt-oss-120b';
+      const autoModel = getAutoModelForPersona(resolvedLevelKey);
+      const preferred = (model && model !== 'auto') ? model : autoModel;
       const completion = await callGroqWithFallback((modelName) =>
         groq.chat.completions.create({
           model: modelName,
@@ -2009,7 +2033,7 @@ Provide a direct, complete, and technically structured answer with runnable solu
 
       const resultData = {
         answer: answerRaw,
-        model: completion.model || 'nova-engine',
+        model: completion.model || preferred,
         level: selectedLevel.name,
         personaLevel: resolvedLevelKey,
       };

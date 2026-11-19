@@ -263,14 +263,22 @@ export async function fetchGitHubFile(url) {
 /**
  * Ask interactive AI code intelligence assistant with agent expertise level.
  */
-export async function askCodeAssistant(code, language, question, context = {}, level = 'auto') {
+export async function askCodeAssistant(code, language, question, context = {}, level = 'auto', options = {}) {
   const res = await resilientFetch('/ai/ask-assistant', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       ...getAiHeaders(),
     },
-    body: JSON.stringify({ code, language, question, context, level }),
+    body: JSON.stringify({
+      code,
+      language,
+      question,
+      context,
+      level,
+      provider: options.provider,
+      model: options.model,
+    }),
   });
 
   if (!res.ok) {
@@ -286,7 +294,7 @@ export async function askCodeAssistant(code, language, question, context = {}, l
 /**
  * Stream interactive AI code intelligence assistant tokens via SSE in real time.
  */
-export function streamCodeAssistantApi(code, language, question, context = {}, level = 'auto', { onToken, onDone, onError }) {
+export function streamCodeAssistantApi(code, language, question, context = {}, level = 'auto', { onToken, onDone, onError }, options = {}) {
   const controller = new AbortController();
   let completed = false;
 
@@ -298,7 +306,15 @@ export function streamCodeAssistantApi(code, language, question, context = {}, l
           'Content-Type': 'application/json',
           ...getAiHeaders(),
         },
-        body: JSON.stringify({ code, language, question, context, level }),
+        body: JSON.stringify({
+          code,
+          language,
+          question,
+          context,
+          level,
+          provider: options.provider,
+          model: options.model,
+        }),
         signal: controller.signal,
       });
 
