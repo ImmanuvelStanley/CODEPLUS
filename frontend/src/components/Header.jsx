@@ -1,7 +1,7 @@
 import React from 'react';
-import { History, Github } from 'lucide-react';
+import { Github } from 'lucide-react';
 
-export default function Header({ onToggleHistory, historyCount }) {
+export default function Header() {
   return (
     <header className="app-header app-header--3d">
       <div className="app-header__brand">
@@ -53,19 +53,6 @@ export default function Header({ onToggleHistory, historyCount }) {
         >
           <Github size={18} />
         </a>
-
-        <button
-          type="button"
-          className="btn-3d btn-3d--secondary"
-          onClick={onToggleHistory}
-          title="Review History"
-        >
-          <History size={16} />
-          <span className="btn-3d__label">History</span>
-          {historyCount > 0 && (
-            <span className="badge-3d badge-3d--counter">{historyCount}</span>
-          )}
-        </button>
       </div>
     </header>
   );

@@ -482,10 +482,7 @@ export default function App() {
 
   return (
     <div className={`app-container theme-mode-${reviewMode}`}>
-      <Header
-        onToggleHistory={() => setShowHistory(!showHistory)}
-        historyCount={history.length}
-      />
+      <Header />
 
       {/* Clean & Modern Hero Showcase */}
       <div className="clean-hero-showcase">
