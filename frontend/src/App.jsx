@@ -807,6 +807,7 @@ export default function App() {
             streamedText={streamedText}
             error={error || comparisonError}
             originalCode={code}
+            language={language}
             reviewMode={reviewMode}
             onApplyRefactor={handleApplyRefactor}
             comparisonData={comparisonData}

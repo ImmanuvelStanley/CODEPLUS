@@ -245,7 +245,7 @@ export default function CodeDiffView({ originalCode, refactoredCode, language = 
               compareMethod={DiffMethod.LINES}
               showDiffOnly={false}
               renderContent={renderHighlightedDiffLine}
-              extraLinesSurroundingDiff={1000}
+              extraLinesSurroundingDiff={10000}
               leftTitle={viewMode === 'split' ? 'Original Code' : undefined}
               rightTitle={viewMode === 'split' ? 'Refactored Code' : undefined}
             />

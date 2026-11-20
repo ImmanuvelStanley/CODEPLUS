@@ -297,6 +297,146 @@ function executePythonCode(code, originalCode = '', issues = [], startTime) {
 }
 
 /**
+ * Robust, token-aware syntax and compiler error detector across C++, C, Java, C#, Go, Rust, and others.
+ * Detects incomplete ternary operators, missing variable initializers, dangling operators, incomplete array indices,
+ * missing comparison operands, dangling templates, and unmatched brackets.
+ */
+function detectSyntaxErrors(code, lang) {
+  if (!code || typeof code !== 'string') return [];
+  const lines = code.split('\n');
+  const errors = [];
+
+  let openBraces = 0, openParens = 0, openBrackets = 0;
+  let inBlockComment = false;
+
+  for (let i = 0; i < lines.length; i++) {
+    const rawLine = lines[i];
+    const lineNum = i + 1;
+    let line = rawLine;
+
+    // Handle block comments /* ... */
+    if (inBlockComment) {
+      const endIdx = line.indexOf('*/');
+      if (endIdx !== -1) {
+        inBlockComment = false;
+        line = line.substring(endIdx + 2);
+      } else {
+        continue;
+      }
+    } else {
+      const startIdx = line.indexOf('/*');
+      if (startIdx !== -1) {
+        const endIdx = line.indexOf('*/', startIdx + 2);
+        if (endIdx !== -1) {
+          line = line.substring(0, startIdx) + line.substring(endIdx + 2);
+        } else {
+          inBlockComment = true;
+          line = line.substring(0, startIdx);
+        }
+      }
+    }
+
+    // Strip single-line comments // or #
+    const commentIdx = line.search(/\/\/|#/);
+    if (commentIdx !== -1) {
+      line = line.substring(0, commentIdx);
+    }
+
+    // Strip string literals
+    const stripped = line.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`/g, '""');
+
+    // 1: Incomplete ternary operator (? : )
+    if (/\?\s*:/.test(stripped) || /\?\s*\)/.test(stripped) || /:\s*\)/.test(stripped)) {
+      errors.push({
+        lineNo: lineNum,
+        title: 'Incomplete Ternary Operator',
+        description: 'Ternary expression is missing condition, true-branch, or false-branch.',
+        snippet: rawLine.trim(),
+        fix: 'Provide both true and false expressions: condition ? expr1 : expr2;',
+      });
+    }
+
+    // 2: Incomplete assignment (= ;) - but not ==, !=, <=, >=
+    if (/(?<![!=<>])=\s*;/.test(stripped)) {
+      errors.push({
+        lineNo: lineNum,
+        title: 'Incomplete Variable Assignment',
+        description: 'Variable declaration or assignment is missing an assigned value before semicolon.',
+        snippet: rawLine.trim(),
+        fix: 'Assign an initial value or expression before the semicolon.',
+      });
+    }
+
+    // 3: Missing operand in bitwise/arithmetic operator before semicolon
+    if (/[a-zA-Z0-9_\]\)]\s*[\^&|+\-*\/%]\s*;/.test(stripped)) {
+      errors.push({
+        lineNo: lineNum,
+        title: 'Missing Binary Operator Operand',
+        description: 'Operator is missing its right-hand expression before semicolon.',
+        snippet: rawLine.trim(),
+        fix: 'Provide the operand expression on the right-hand side of the operator.',
+      });
+    }
+
+    // 4: Missing operand inside brackets: e.g. & ] or ^ ]
+    if (/[\^&|+\-*\/%]\s*\]/.test(stripped)) {
+      errors.push({
+        lineNo: lineNum,
+        title: 'Incomplete Array Index / Bitmask Expression',
+        description: 'Operator inside array subscript is missing its right operand.',
+        snippet: rawLine.trim(),
+        fix: 'Complete the bitmask or index expression inside the brackets.',
+      });
+    }
+
+    // 5: Incomplete comparison: e.g. == , or != , or == ;
+    if (/(?:==|!=|<=|>=)\s*[,;]/.test(stripped)) {
+      errors.push({
+        lineNo: lineNum,
+        title: 'Missing Comparison Operand',
+        description: 'Comparison operator is missing an operand to compare against.',
+        snippet: rawLine.trim(),
+        fix: 'Provide the expected value to compare against.',
+      });
+    }
+
+    // Bracket tracking
+    for (const char of stripped) {
+      if (char === '{') openBraces++;
+      if (char === '}') openBraces--;
+      if (char === '(') openParens++;
+      if (char === ')') openParens--;
+      if (char === '[') openBrackets++;
+      if (char === ']') openBrackets--;
+    }
+  }
+
+  // 6: Dangling template at end of file
+  const lastLine = lines.map((l) => l.trim()).filter(Boolean).pop() || '';
+  if (/^template\s*<[^>]*>\s*$/.test(lastLine)) {
+    errors.push({
+      lineNo: lines.length,
+      title: 'Dangling Template Declaration',
+      description: 'Template parameter list declared without an associated class, struct, concept, or function definition.',
+      snippet: lastLine,
+      fix: 'Provide the class, struct, function, or concept definition following the template declaration.',
+    });
+  }
+
+  if (openBraces !== 0) {
+    errors.push({ lineNo: lines.length, title: 'Unmatched Braces', description: `Unmatched curly braces '{ }' (balance: ${openBraces})`, fix: 'Close all open curly braces.' });
+  }
+  if (openParens !== 0) {
+    errors.push({ lineNo: lines.length, title: 'Unmatched Parentheses', description: `Unmatched parentheses '( )' (balance: ${openParens})`, fix: 'Close all open parentheses.' });
+  }
+  if (openBrackets !== 0) {
+    errors.push({ lineNo: lines.length, title: 'Unmatched Brackets', description: `Unmatched square brackets '[ ]' (balance: ${openBrackets})`, fix: 'Close all open square brackets.' });
+  }
+
+  return errors;
+}
+
+/**
  * Executes or validates source code in a safe sandbox environment.
  * Supports JavaScript/TypeScript and Python natively, with multi-language static verification.
  */
@@ -620,45 +760,39 @@ async function executeCode(code, language = 'javascript', originalCode = '', iss
   // ── 3. Multi-Language Execution Path (Java, Python, C++, Go, Rust, etc.) ────
   try {
     const lines = code.split('\n');
-    const syntaxErrors = [];
-
-    let openBraces = 0, openParens = 0, openBrackets = 0;
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i];
-      for (const char of line) {
-        if (char === '{') openBraces++;
-        if (char === '}') openBraces--;
-        if (char === '(') openParens++;
-        if (char === ')') openParens--;
-        if (char === '[') openBrackets++;
-        if (char === ']') openBrackets--;
-      }
-    }
-
-    if (openBraces !== 0) syntaxErrors.push(`Unmatched curly braces '{ }' (balance: ${openBraces})`);
-    if (openParens !== 0) syntaxErrors.push(`Unmatched parentheses '( )' (balance: ${openParens})`);
-    if (openBrackets !== 0) syntaxErrors.push(`Unmatched square brackets '[ ]' (balance: ${openBrackets})`);
+    const syntaxErrors = detectSyntaxErrors(code, lang);
 
     const diff = process.hrtime(startTime);
     const executionTimeMs = (diff[0] * 1000 + diff[1] / 1e6).toFixed(2);
 
     if (syntaxErrors.length > 0) {
+      const diagnostics = syntaxErrors.map((err, idx) => ({
+        id: idx + 1,
+        severity: 'HIGH',
+        title: err.title || 'Syntax Error',
+        lineHint: err.lineNo ? `Line ${err.lineNo}` : 'Syntax',
+        origLineNumber: err.lineNo ? `Line ${err.lineNo}` : 'Syntax',
+        origSnippet: err.snippet || '',
+        fixedLineNumber: '',
+        fixedSnippet: '',
+        description: err.description,
+        fix: err.fix || 'Fix syntax to conform to language grammar.',
+        status: 'detected',
+      }));
+
+      let outputMsg = `[COMPILATION / SYNTAX ERROR] (${lang.toUpperCase()}):\n`;
+      diagnostics.forEach((d, idx) => {
+        outputMsg += `\n${idx + 1}. [${d.severity}] ${d.title} (${d.origLineNumber})\n   Issue: ${d.description}\n   Snippet: ${d.origSnippet}\n   Fix: ${d.fix}`;
+      });
+
       return {
         success: true,
         verified: false,
-        diagnostics: syntaxErrors.map((err, idx) => ({
-          id: idx + 1,
-          severity: 'HIGH',
-          title: 'Syntax Error',
-          lineHint: '',
-          description: err,
-          fix: 'Close unmatched bracket / parenthesis.',
-          status: 'detected',
-        })),
-        summary: `${syntaxErrors.length} Syntax Errors Detected`,
+        diagnostics,
+        summary: `${diagnostics.length} Syntax & Compilation Errors Detected`,
         language: lang,
         executionTimeMs,
-        output: `[Syntax Error]\n- ${syntaxErrors.join('\n- ')}`,
+        output: outputMsg,
       };
     }
 
@@ -693,7 +827,7 @@ async function executeCode(code, language = 'javascript', originalCode = '', iss
         summary: 'Baseline Validated',
         language: lang,
         executionTimeMs,
-        output: `[ORIGINAL CODE] — BASELINE VERIFICATION (${lang.toUpperCase()})\n- Evaluated ${lines.length} lines of original source code.\n- Baseline Execution Benchmark: ${executionTimeMs} ms.`,
+        output: `[ORIGINAL CODE] — BASELINE VERIFICATION (${lang.toUpperCase()})\n- Evaluated ${lines.length} lines of original source code.\n- Baseline Execution Benchmark: ${executionTimeMs} ms.\n- 0 Syntax Errors detected.`,
       };
     }
   } catch (err) {

@@ -2000,6 +2000,7 @@ export default function ReviewPanel({
   streamedText,
   error,
   originalCode,
+  language: parentLanguage,
   reviewMode,
   onApplyRefactor,
   comparisonData,
@@ -2430,7 +2431,7 @@ export default function ReviewPanel({
       <CodeDiffView
         originalCode={originalCode}
         refactoredCode={result.refactoredCode}
-        language={result.detectedLanguage || 'javascript'}
+        language={result.detectedLanguage || parentLanguage || 'javascript'}
         issues={result.issues || []}
       />
     </CollapsibleSection>
@@ -2563,7 +2564,7 @@ export default function ReviewPanel({
       >
         <ClaudeAssistantChat
           originalCode={originalCode}
-          language={result.detectedLanguage || 'javascript'}
+          language={result.detectedLanguage || parentLanguage || 'javascript'}
           result={result}
           onApplyRefactor={onApplyRefactor}
         />

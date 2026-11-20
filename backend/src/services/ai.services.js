@@ -1057,6 +1057,11 @@ CODEPLUS NOVA — COMPREHENSIVE & EXHAUSTIVE CODE AUDIT DIRECTIVE:
          price: number;
        }
      * Separate distinct interfaces, classes, and top-level functions with a clean blank line.
+   - MANDATORY FULL-FILE COMPLETENESS (ZERO OMISSIONS, ZERO TRUNCATION):
+     * In "refactoredCode", you MUST output the 100% COMPLETE file containing EVERY function, class, template, enum, and section present in the original code.
+     * NEVER omit, summarize, or delete other functions or sections (do NOT write "// rest of code remains the same" or delete "unnecessary" parts).
+     * Fix ALL broken expressions, incomplete operators, missing operands (e.g. '? :', '= ;', '& ]', '^ ;', '== ,'), missing return values, and syntax errors with valid, working, compilable logic!
+     * The line count of "refactoredCode" MUST be equal to or greater than the original code.
    - STRICT PROHIBITIONS:
      * NEVER output HTML tags (<del>, <ins>, <style>, <span>, <font>, <div>).
      * NEVER output git patch/diff markers (NO '+', NO '-', NO '@@').
@@ -1075,6 +1080,7 @@ Respond with ONLY valid JSON matching this schema:
     "bugRiskLevel": "Low|Medium|High|Critical",
     "groundedAccuracy": 98
   },
+  "refactoredCode": "Complete, 100% full replacement source code covering every single function, class, template, and statement in the file with all bugs and syntax errors repaired. NEVER omit or truncate any code.",
   "issues": [
     {
       "severity": "critical|high|medium|low|info",
@@ -1087,7 +1093,6 @@ Respond with ONLY valid JSON matching this schema:
       "suggestion": "Compilable fix code snippet"
     }
   ],
-  "refactoredCode": "Complete, properly-indented, multi-line, 100% compilable, bug-free refactored source code fixing all issues",
   "complexity": {
     "time": "O(...)",
     "space": "O(...)",
@@ -1545,10 +1550,52 @@ function generateIdiomaticRefactor(code, language = 'javascript', reviewMode = '
 }
 
 function cleanRefactoredCode(codeStr, fallbackCode, language = '') {
-  if (!codeStr || typeof codeStr !== 'string' || codeStr.trim() === (fallbackCode || '').trim()) {
+  if (!codeStr || typeof codeStr !== 'string' || !codeStr.trim() || codeStr.trim() === (fallbackCode || '').trim()) {
     return generateIdiomaticRefactor(fallbackCode || codeStr || '', language);
   }
-  const formatted = formatCodeSyntaxServer(codeStr, language);
+
+  let formatted = formatCodeSyntaxServer(codeStr, language);
+
+  // Guard against models truncating/omitting trailing declarations from fallbackCode
+  if (fallbackCode && typeof fallbackCode === 'string') {
+    const origLines = fallbackCode.split('\n');
+    const declarationHeaders = [];
+    for (let i = 0; i < origLines.length; i++) {
+      const l = origLines[i].trim();
+      // Match top-level functions, templates, classes, concepts, structs, exports
+      if (/^(?:template\s*<|function\s+|class\s+|export\s+|def\s+|concept\s+|struct\s+|interface\s+)/.test(l)) {
+        declarationHeaders.push({ header: l, lineIndex: i });
+      }
+    }
+
+    // Check if any significant top-level declaration from original code was omitted in refactored code
+    if (declarationHeaders.length > 0) {
+      const missingBlocks = [];
+      declarationHeaders.forEach(({ header, lineIndex }) => {
+        // If this header does not exist anywhere in formatted code
+        const headerKeyword = header.split(/[\s<({]/)[0];
+        const headerIdentifier = header.replace(/^[a-zA-Z0-9_\s<>]+\s+([a-zA-Z0-9_]+)[\s\S]*$/, '$1');
+        const isPresent = formatted.includes(header) || (headerIdentifier && formatted.includes(headerIdentifier));
+        if (!isPresent) {
+          // Extract this declaration block from original code
+          const blockLines = [];
+          for (let j = lineIndex; j < origLines.length; j++) {
+            blockLines.push(origLines[j]);
+            if (origLines[j].trim() === '}' || (j > lineIndex && origLines[j].trim().startsWith('//'))) break;
+          }
+          if (blockLines.length > 0) {
+            missingBlocks.push(blockLines.join('\n'));
+          }
+        }
+      });
+
+      if (missingBlocks.length > 0) {
+        formatted += '\n\n' + missingBlocks.join('\n\n');
+        formatted = formatCodeSyntaxServer(formatted, language);
+      }
+    }
+  }
+
   if (!formatted || formatted.trim() === (fallbackCode || '').trim()) {
     return generateIdiomaticRefactor(fallbackCode || codeStr || '', language);
   }
@@ -1572,7 +1619,7 @@ async function getCodeReview(code, language = 'python', reviewMode = 'general', 
 
   const systemPrompt = buildSystemPrompt(language, reviewMode, isComparison);
   const userPrompt = `Review the following ${language} code:\n\n${code}`;
-  const maxTokens = isComparison ? 2000 : 5000;
+  const maxTokens = isComparison ? 2500 : 8192;
   const timeoutMs = isComparison ? 15000 : 30000;
 
   // 1. If custom provider (Claude, OpenAI, Gemini, Ollama) or custom API key is passed:
@@ -1681,7 +1728,7 @@ async function streamCodeReview(code, language, reviewMode, res, options = {}) {
         systemPrompt,
         userPrompt,
         temperature: 0.1,
-        maxTokens: 5000,
+        maxTokens: 8192,
         onToken: (token) => {
           if (!clientDisconnected) {
             fullContent += token;
@@ -1716,7 +1763,7 @@ async function streamCodeReview(code, language, reviewMode, res, options = {}) {
             { role: 'user', content: userPrompt },
           ],
           temperature: 0.1,
-          max_tokens: 5000,
+          max_tokens: 8192,
           response_format: { type: 'json_object' },
           stream: true,
         }),
