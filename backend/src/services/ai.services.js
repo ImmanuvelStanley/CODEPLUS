@@ -1047,6 +1047,16 @@ CODEPLUS NOVA — COMPREHENSIVE & EXHAUSTIVE CODE AUDIT DIRECTIVE:
 4. PRODUCTION-READY REFACTORED CODE:
    - In "refactoredCode", you MUST provide the COMPLETE, FULLY REFACTORED, PRODUCTION-READY REPLACEMENT SOURCE CODE.
    - Fix EVERY identified issue while preserving original function signatures, imports, and intended business logic.
+   - CRITICAL MULTI-LINE SYNTAX & FORMATTING DIRECTIVE:
+     * You MUST format all code in standard, multi-line, readable syntax with 2-space indentation.
+     * NEVER collapse interfaces, types, classes, structs, or multiple statements onto a single line.
+     * NEVER write: 'interface OrderItem { id: string; price: number; }' on one line.
+     * ALWAYS write every property, method, and statement on its own indented line:
+       interface OrderItem {
+         id: string;
+         price: number;
+       }
+     * Separate distinct interfaces, classes, and top-level functions with a clean blank line.
    - STRICT PROHIBITIONS:
      * NEVER output HTML tags (<del>, <ins>, <style>, <span>, <font>, <div>).
      * NEVER output git patch/diff markers (NO '+', NO '-', NO '@@').
@@ -1206,39 +1216,260 @@ function formatCodeSyntaxServer(code, language = '') {
 
   const lang = (language || '').toLowerCase().trim();
 
-  if (lang === 'css' || lang === 'scss' || lang === 'less' || (!lang && text.includes('{') && text.includes(';') && (text.includes('color:') || text.includes('margin:') || text.includes('background:')))) {
-    if (text.split('\n').length <= 3 && text.includes('{')) {
-      return text
-        .replace(/\s*\{\s*/g, ' {\n  ')
-        .replace(/\s*;\s*/g, ';\n  ')
-        .replace(/\s*\}\s*/g, '\n}\n\n')
-        .replace(/\n\s*\n\s*\}/g, '\n}')
-        .replace(/  \}/g, '}')
-        .trim();
+  // 1. JSON
+  if (lang === 'json' || (text.startsWith('{') && text.endsWith('}')) || (text.startsWith('[') && text.endsWith(']'))) {
+    try {
+      return JSON.stringify(JSON.parse(text), null, 2);
+    } catch {
+      // Not pure JSON
     }
   }
 
-  const isCStyle = ['javascript', 'typescript', 'js', 'ts', 'java', 'c', 'cpp', 'c++', 'csharp', 'cs', 'php', 'go', 'rust'].includes(lang);
-  if ((isCStyle || (!lang && text.includes(';') && text.includes('{'))) && text.split('\n').length <= 3) {
-    let normalized = text
-      .replace(/\s*\{\s*/g, ' {\n')
-      .replace(/\s*\}\s*/g, '\n}\n')
-      .replace(/;\s*(?!\s*\))/g, ';\n');
+  // 2. CSS / SCSS / LESS
+  if (lang === 'css' || lang === 'scss' || lang === 'less' || (!lang && text.includes('{') && text.includes(';') && (text.includes('color:') || text.includes('margin:') || text.includes('background:')))) {
+    return text
+      .replace(/\s*\{\s*/g, ' {\n  ')
+      .replace(/\s*;\s*/g, ';\n  ')
+      .replace(/\s*\}\s*/g, '\n}\n\n')
+      .replace(/\n\s*\n\s*\}/g, '\n}')
+      .replace(/  \}/g, '}')
+      .trim();
+  }
 
-    let formatted = '';
-    let indent = 0;
-    const lines = normalized.split('\n');
-    lines.forEach((l) => {
-      const trimmed = l.trim();
-      if (!trimmed) return;
-      if (trimmed.startsWith('}')) indent = Math.max(0, indent - 1);
-      formatted += '  '.repeat(indent) + trimmed + '\n';
-      if (trimmed.endsWith('{')) indent++;
-    });
-    return formatted.trim();
+  // 3. Python
+  if (lang === 'python' || lang === 'py') {
+    const rawLines = text.replace(/\t/g, '    ').split('\n');
+    const cleaned = [];
+    for (let i = 0; i < rawLines.length; i++) {
+      let l = rawLines[i].trimEnd();
+      if (l.includes(';') && !l.includes('#') && !l.includes('"') && !l.includes("'")) {
+        const parts = l.split(';').map((p) => p.trim()).filter(Boolean);
+        const indentMatch = rawLines[i].match(/^(\s*)/);
+        const indent = indentMatch ? indentMatch[1] : '';
+        parts.forEach((p) => cleaned.push(indent + p));
+        continue;
+      }
+      cleaned.push(l);
+    }
+    return cleaned.join('\n').trim();
+  }
+
+  // 4. C-Style (JS, TS, Java, C, C++, C#, PHP, Go, Rust, Kotlin, Swift, Dart)
+  const isCStyle = [
+    'javascript', 'typescript', 'js', 'ts', 'jsx', 'tsx',
+    'java', 'c', 'cpp', 'c++', 'csharp', 'c#', 'cs',
+    'php', 'go', 'rust', 'kotlin', 'swift', 'dart', 'solidity'
+  ].includes(lang);
+
+  if (isCStyle || (!lang && text.includes(';') && (text.includes('{') || text.includes('function') || text.includes('class')))) {
+    return formatCStyleSmartServer(text);
   }
 
   return text.trim();
+}
+
+function formatCStyleSmartServer(text) {
+  let uncollapsed = '';
+  let i = 0;
+  const len = text.length;
+  let parenDepth = 0;
+
+  function isSingleLineObject(startIdx) {
+    let depth = 0;
+    const before = text.slice(Math.max(0, startIdx - 30), startIdx);
+    if (/\b(?:interface|class|enum|namespace)\s+[a-zA-Z0-9_$<>,\s]+$/i.test(before)) {
+      return false;
+    }
+    for (let k = startIdx; k < len; k++) {
+      const c = text[k];
+      if (c === '\n') return false;
+      if (c === '{') depth++;
+      else if (c === '}') {
+        depth--;
+        if (depth === 0) return true;
+      } else if (c === ';' && depth === 1) {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  while (i < len) {
+    const ch = text[i];
+    const next = text[i + 1] || '';
+
+    if (ch === '/' && next === '/') {
+      const end = text.indexOf('\n', i);
+      if (end === -1) {
+        uncollapsed += text.slice(i);
+        break;
+      }
+      uncollapsed += text.slice(i, end + 1);
+      i = end + 1;
+      continue;
+    }
+
+    if (ch === '/' && next === '*') {
+      const end = text.indexOf('*/', i + 2);
+      if (end === -1) {
+        uncollapsed += text.slice(i);
+        break;
+      }
+      uncollapsed += text.slice(i, end + 2);
+      i = end + 2;
+      continue;
+    }
+
+    if (ch === '"' || ch === "'" || ch === '`') {
+      const quote = ch;
+      uncollapsed += quote;
+      i++;
+      while (i < len) {
+        const c = text[i];
+        uncollapsed += c;
+        if (c === '\\') {
+          i++;
+          if (i < len) uncollapsed += text[i];
+        } else if (c === quote) {
+          break;
+        }
+        i++;
+      }
+      i++;
+      continue;
+    }
+
+    if (ch === '/' && (i === 0 || /[\s\(=,:;!&|\[]/.test(text[i - 1]))) {
+      let j = i + 1;
+      let isRegex = false;
+      while (j < len && text[j] !== '\n') {
+        if (text[j] === '\\') { j += 2; continue; }
+        if (text[j] === '/') { isRegex = true; j++; break; }
+        j++;
+      }
+      if (isRegex) {
+        while (j < len && /[gimsuy]/.test(text[j])) j++;
+        uncollapsed += text.slice(i, j);
+        i = j;
+        continue;
+      }
+    }
+
+    if (ch === '(') {
+      parenDepth++;
+      uncollapsed += ch;
+      i++;
+      continue;
+    }
+    if (ch === ')') {
+      parenDepth = Math.max(0, parenDepth - 1);
+      uncollapsed += ch;
+      i++;
+      continue;
+    }
+
+    if (ch === ';') {
+      uncollapsed += ch;
+      if (parenDepth === 0) {
+        let k = i + 1;
+        while (k < len && (text[k] === ' ' || text[k] === '\t')) k++;
+        if (k < len && text[k] !== '\n' && text[k] !== '}') {
+          uncollapsed += '\n';
+        }
+      }
+      i++;
+      continue;
+    }
+
+    if (ch === '{') {
+      let k = i + 1;
+      while (k < len && (text[k] === ' ' || text[k] === '\t')) k++;
+      if (k < len && text[k] === '}') {
+        uncollapsed += '{}';
+        i = k + 1;
+        continue;
+      }
+      if (isSingleLineObject(i)) {
+        uncollapsed += ch;
+        i++;
+        continue;
+      }
+      const endsWithSpace = uncollapsed.endsWith(' ') || uncollapsed.endsWith('\n');
+      uncollapsed += endsWithSpace ? '{\n' : ' {\n';
+      i++;
+      while (i < len && (text[i] === ' ' || text[i] === '\t')) i++;
+      continue;
+    }
+
+    if (ch === '}') {
+      const lastLineBreak = uncollapsed.lastIndexOf('\n');
+      const curLine = lastLineBreak === -1 ? uncollapsed : uncollapsed.slice(lastLineBreak + 1);
+      if (curLine.includes('{') && !curLine.includes('\n')) {
+        uncollapsed += ch;
+        i++;
+        continue;
+      }
+      let k = i + 1;
+      while (k < len && (text[k] === ' ' || text[k] === '\t')) k++;
+      if (k < len && text[k] === ';') {
+        uncollapsed += '\n};\n';
+        i = k + 1;
+        continue;
+      }
+      uncollapsed += '\n}\n';
+      i++;
+      continue;
+    }
+
+    uncollapsed += ch;
+    i++;
+  }
+
+  const rawLines = uncollapsed.split('\n');
+  const cleanedLines = [];
+  let indent = 0;
+  const indentStr = '  ';
+
+  for (let rawLine of rawLines) {
+    let line = rawLine.trim();
+    if (!line) continue;
+
+    if (line.startsWith('}') || line.startsWith(']') || line.startsWith(')')) {
+      indent = Math.max(0, indent - 1);
+    }
+
+    line = line.replace(/^\}\s*else\s*\{/i, '} else {');
+    line = line.replace(/^\}\s*catch\s*(\([^)]*\))\s*\{/i, '} catch $1 {');
+    line = line.replace(/^\}\s*finally\s*\{/i, '} finally {');
+
+    cleanedLines.push(indentStr.repeat(indent) + line);
+
+    if (
+      (line.endsWith('{') || line.endsWith('[') || line.endsWith('(')) &&
+      !line.endsWith('{}') &&
+      !line.endsWith('[]') &&
+      !line.endsWith('()')
+    ) {
+      indent++;
+    }
+  }
+
+  const formatted = [];
+  for (let idx = 0; idx < cleanedLines.length; idx++) {
+    const cur = cleanedLines[idx];
+    const prev = cleanedLines[idx - 1] || '';
+
+    if (idx > 0 && !cur.startsWith('  ')) {
+      const isTopLevelDef = /^(interface|class|export|function|const|let|var|type|enum)\b/.test(cur) || cur.startsWith('//');
+      const prevWasClosingBrace = prev.trim() === '}' || prev.trim() === '};' || prev.trim().endsWith('}');
+      if (isTopLevelDef && prevWasClosingBrace) {
+        formatted.push('');
+      }
+    }
+    formatted.push(cur);
+  }
+
+  return formatted.join('\n').trim();
 }
 
 /**
