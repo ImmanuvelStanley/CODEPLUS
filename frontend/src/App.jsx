@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { ArrowRight, BookOpen, Github, X } from 'lucide-react';
+import { ArrowRight, ArrowUp, BookOpen, Github, LockKeyhole, X } from 'lucide-react';
 import Dialog from './components/Dialog';
+import ReviewArt from './features/workspace/ReviewArt';
 import Header from './features/workspace/Header';
 import EditorPane from './features/workspace/EditorPane';
 import ReviewSettings from './features/workspace/ReviewSettings';
@@ -49,9 +50,12 @@ export default function App() {
       <Header open={open} />
       <main className="shell" id="workspace">
         <div className="workspace-heading">
-          <div>
-            <h1>Code review</h1>
-            <p>Paste your code or import a file, then choose what to review.</p>
+          <div className="workspace-intro">
+            <ReviewArt mode={reviewMode} busy={busy} complete={Boolean(review.result)} />
+            <div>
+              <h1>Code review<span aria-hidden="true">.</span></h1>
+              <p>Paste code or import a file, then choose a review focus.</p>
+            </div>
           </div>
           <div className="source-actions">
             <button className="cp-button" onClick={() => open('examples')}><BookOpen size={16} />Examples</button>
@@ -64,23 +68,29 @@ export default function App() {
               onSelectFile={(text, path) => work.loadFile(text, path, repo)} />
           </Suspense>
         )}
-        <div className="work-grid" ref={editor}>
-          <EditorPane code={code} language={language} file={file} onChange={work.edit}
+        <div className="work-grid" ref={editor} id="source" tabIndex={-1}>
+          <EditorPane sample={source.sample} busy={busy} code={code} language={language} file={file} onChange={work.edit}
             issues={review.result?.issues} notify={work.notify} restore={work.restore} canRestore={work.canRestore} />
           <ReviewSettings language={language} mode={reviewMode} onLanguage={work.changeLanguage}
             onMode={work.changeMode} settings={work.settings} open={open} submit={work.submit}
             busy={busy} comparing={work.comparing} empty={!code.trim()} cancel={work.cancel} />
         </div>
-        <p className="data-note">Reviews may send code to configured providers and save it in history. Remove secrets before submitting.</p>
+        <p className="data-note">
+          <LockKeyhole size={14} aria-hidden="true" />
+          <span>Remove secrets before submitting. Reviews may send code to configured providers and save it in history.</span>
+        </p>
         {hasOutput && (
           <section ref={results} className="results-section" aria-label="Review results" aria-busy={busy}>
             <div className="results-heading">
               <h2>Review results</h2>
               {review.result?.source === 'local' && <span className="local-badge">Local checks</span>}
               <div className="result-actions">
+                <a href="#source" className="quiet-button back-to-editor" aria-label="Back to editor" title="Back to editor">
+                  <ArrowUp size={16} /><span>Editor</span>
+                </a>
                 {review.result && <Suspense fallback={null}><ExportOptions result={review.result} code={code}
                   language={language} reviewMode={reviewMode} /></Suspense>}
-                <button className="quiet-button" onClick={work.reset} aria-label="Close results"><X size={17} /></button>
+                <button className="quiet-button" onClick={() => { work.reset(); editor.current?.focus({ preventScroll: true }); editor.current?.scrollIntoView(); }} aria-label="Close results"><X size={17} /></button>
               </div>
             </div>
             <Suspense fallback={<p role="status">Loading review…</p>}>
@@ -122,7 +132,7 @@ export default function App() {
         {dialog === 'compare' && <CompareModelModal isOpen onClose={close} selectedModels={work.models}
           reviewMode={reviewMode} onConfirmComparison={work.compare} />}
       </Suspense>
-      {work.notice && <div className="notice" role="status">{work.notice}</div>}
+      {work.notice && <div className="notice" key={work.notice} role="status">{work.notice}</div>}
     </div>
   );
 }

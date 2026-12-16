@@ -375,7 +375,7 @@ export default function AssistantChat({ originalCode, language, result, onApplyR
             if (isUser) {
               return (
                 <div
-                  key={msg.id || i}
+                  key={msg.id || i} className={isUser ? 'chat-turn chat-turn--user' : 'chat-turn'}
                   style={{
                     alignSelf: 'flex-end',
                     maxWidth: '85%',
@@ -402,7 +402,7 @@ export default function AssistantChat({ originalCode, language, result, onApplyR
             if (isError) {
               return (
                 <div
-                  key={msg.id || i}
+                  key={msg.id || i} className={isUser ? 'chat-turn chat-turn--user' : 'chat-turn'}
                   style={{
                     alignSelf: 'stretch',
                     padding: '12px 16px',
@@ -421,7 +421,7 @@ export default function AssistantChat({ originalCode, language, result, onApplyR
 
             return (
               <div
-                key={msg.id || i}
+                key={msg.id || i} className={isUser ? 'chat-turn chat-turn--user' : 'chat-turn'}
                 style={{
                   alignSelf: 'stretch',
                   padding: '16px 20px',

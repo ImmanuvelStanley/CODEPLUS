@@ -1,0 +1,139 @@
+/* Use transforms for feedback. CodeMirror owns the position of code and gutters. */
+@keyframes cp-rise { from { opacity: 0; translate: 0 10px; } }
+@keyframes cp-in { from { opacity: 0; } }
+@keyframes cp-menu { from { opacity: 0; translate: 0 -5px; scale: .98; } }
+@keyframes cp-dialog { from { opacity: 0; translate: 0 15px; scale: .965; } }
+@keyframes cp-drawer { from { translate: 100% 0; } }
+@keyframes cp-caption { from { opacity: 0; translate: 6px 0; } }
+@keyframes cp-fold { from { opacity: 0; translate: 0 -6px; } }
+@keyframes cp-trace { from { scale: 0 1; } }
+@keyframes cp-scan { from { translate: -100% 0; } to { translate: 100% 0; } }
+@keyframes cp-wave { 0%,100% { scale: 1 .38; } 50% { scale: 1 1; } }
+@keyframes cp-check { 0% { scale: .5; opacity: .5; } 60% { scale: 1.18; } }
+@keyframes cp-fan { from { translate: 0 26px; opacity: .15; } 66% { translate: 0 -5px; } }
+@keyframes cp-glint { 0% { rotate: -60deg; scale: 0; } 65% { scale: 1.28; } }
+@keyframes cp-beam { from { translate: -19px 10px; } to { translate: 20px -10px; } }
+@keyframes cp-bright { 0%,100% { opacity: 1; } 55% { opacity: .28; } }
+@keyframes cp-shield { 40% { scale: 1.2; } 72% { scale: .94; } }
+@keyframes cp-zap { 30% { translate: 2px -3px; } 65% { translate: -1px 2px; } }
+@keyframes cp-turn { from { rotate: -45deg; scale: .65; } }
+@keyframes cp-page { from { transform: rotateY(85deg); } }
+@keyframes cp-tilt { 30% { rotate: 20deg; } 65% { rotate: -12deg; } }
+@keyframes cp-user { from { opacity: 0; translate: 9px 5px; } }
+@keyframes cp-reply { from { opacity: 0; translate: -6px 6px; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion="reduced"]) { scroll-behavior: smooth; }
+  .topbar .shell { animation: cp-in .32s ease-out; }
+  .workspace-heading h1, .workspace-heading p, .source-actions > button,
+  .setup-card, .data-note { animation: cp-rise .4s var(--ease-out) backwards; }
+  .workspace-heading p { animation-delay: 65ms; }
+  .source-actions button:first-child { animation-delay: 95ms; }
+  .source-actions button:last-child, .setup-card { animation-delay: 145ms; }
+  .data-note { animation-delay: 210ms; }
+  .art-cap { animation: cp-fan .65s var(--ease-out); }
+  .art-mid { animation: cp-fan .48s var(--ease-out); }
+  .art-star, .art-symbol { transform-box: fill-box; transform-origin: center; }
+  .art-star { animation: cp-glint .48s .31s var(--ease-out) backwards; }
+  .art-star:last-child { animation-delay: .47s; }
+  .art-symbol { animation: cp-check .36s var(--ease-out); }
+  .art-scan { animation: cp-beam .86s ease-in-out infinite alternate; }
+  .art-cap, .art-mid, .wordmark img, .lang-trigger-chevron { transition: transform .32s var(--ease-out); }
+  .editor-pane {
+    animation: cp-in .45s ease-out;
+    transition: box-shadow .24s, border-color .24s;
+  }
+  .file-tab, .pane-status > span:first-child, .lang-trigger-name, .focus-hint span, .model-field span {
+    animation: cp-caption .25s var(--ease-out);
+  }
+  .file-tab::after { transform-origin: left; animation: cp-trace .46s var(--ease-out); }
+  .copy-confirmed, .lang-option-check, .motion-toggle svg { animation: cp-check .33s var(--ease-out); }
+  .editor-pane[data-busy=true] .pane-heading::after, .review-progress::after {
+    animation: cp-scan 1.65s ease-in-out infinite;
+  }
+  .review-progress { overflow: hidden; }
+  .analysis-wave i { animation: cp-wave .82s ease-in-out infinite; }
+  .analysis-wave i:nth-child(2) { animation-delay: -.12s; }
+  .analysis-wave i:nth-child(3) { animation-delay: -.24s; }
+  .analysis-wave i:nth-child(4) { animation-delay: -.36s; }
+  .analysis-wave i:nth-child(5) { animation-delay: -.48s; }
+
+  .focus-option, .workspace :is(.cp-button,.btn,.icon-button,.quiet-button,.lang-custom-trigger,.model-field),
+  .pane-actions button, .example-list button {
+    transition: background-color .18s, color .18s, border-color .18s, box-shadow .22s, transform .19s var(--ease-out);
+  }
+  .focus-option:has(:checked) svg { animation: cp-bright .38s ease; }
+  .focus-option[data-mode=security]:has(:checked) svg { animation-name: cp-shield; }
+  .focus-option[data-mode=performance]:has(:checked) svg { animation-name: cp-zap; }
+  .focus-option[data-mode=clean-code]:has(:checked) svg { animation-name: cp-turn; }
+  .focus-option[data-mode=documentation]:has(:checked) svg { animation-name: cp-page; }
+  .focus-option[data-mode=test-generation]:has(:checked) svg { animation-name: cp-tilt; }
+  .workspace button:enabled:active, .focus-option:active { transform: scale(.975); }
+  .workspace :is(.quiet-button,.cp-button,.icon-button,.example-list button,.pane-actions button) svg {
+    transition: transform .3s var(--ease-out);
+  }
+  .review-actions .primary::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(115deg,transparent 30%,#ffffff3b,transparent 68%);
+    translate: -110% 0;
+  }
+  .cp-dialog[open], .modal-card--share { animation: cp-dialog .26s var(--ease-out); }
+  .cp-dialog::backdrop, .modal-backdrop, .workspace .history-overlay { animation: cp-in .21s ease-out; }
+  .workspace .history-drawer { animation: cp-drawer .32s var(--ease-out); }
+  .lang-dropdown-panel, .workspace .export-dropdown {
+    transform-origin: top center;
+    animation: cp-menu .2s var(--ease-out);
+  }
+  .example-list button, .history-card:nth-child(-n+6), .modal-brand-models-grid > :nth-child(-n+6),
+  .model-comparison-grid > .model-card-item, .repo-file-card:nth-child(-n+8), .resource-card, .test-card,
+  .review-panel .issue-card, .review-panel .complexity-item {
+    animation: cp-rise .29s var(--ease-out) backwards;
+  }
+  :is(.example-list,.history-items-list,.modal-brand-models-grid,.model-comparison-grid,.complexity-grid) > :nth-child(2) { animation-delay: 45ms; }
+  :is(.example-list,.history-items-list,.modal-brand-models-grid,.model-comparison-grid) > :nth-child(3) { animation-delay: 85ms; }
+  :is(.example-list,.history-items-list,.modal-brand-models-grid,.model-comparison-grid) > :nth-child(4) { animation-delay: 125ms; }
+  .workspace .notice { animation: cp-rise .23s var(--ease-out); }
+  .results-heading, .review-progress, .review-panel .review-summary, .review-panel .score-report, .review-panel .empty-state,
+  .review-panel .collapsible, .compiler-verified-banner, .compiler-stdout-box, .compiler-diag-item--expanded .compiler-code-preview {
+    animation: cp-rise .35s var(--ease-out) backwards;
+  }
+  .review-panel .score-grid progress { transform-origin: left; animation: cp-trace .65s var(--ease-out) backwards; }
+  .review-panel .score-grid > :nth-child(2) progress { animation-delay: 70ms; }
+  .review-panel .score-grid > :nth-child(3) progress { animation-delay: 140ms; }
+  .review-panel .score-grid > :nth-child(4) progress { animation-delay: 210ms; }
+  .review-panel .collapsible__inner { animation: cp-fold .23s var(--ease-out); }
+  .workspace .diff-scroll-wrapper, .compiler-card, .model-comparison-arena, .repo-filter-bar { animation: cp-in .3s ease; }
+  .chat-turn { animation: cp-reply .27s var(--ease-out); }
+  .chat-turn--user { animation-name: cp-user; }
+  .workspace .nova-avatar__pulse, .workspace .nova-avatar__orbit, .workspace .nova-brand-text { animation-iteration-count: 1; }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  html:not([data-motion="reduced"]) {
+    .workspace-intro:hover .art-cap { transform: translateY(-6px); }
+    .workspace-intro:hover .art-mid { transform: translateY(-2px); }
+    .wordmark:hover img { transform: rotate(-7deg) scale(1.05); }
+    .topbar button[aria-label="Review history"]:hover svg { transform: rotate(-34deg); }
+    .topbar button[aria-label="Model settings"]:hover svg { transform: rotate(12deg); }
+    .source-actions .cp-button:hover, .review-actions .cp-button:enabled:hover, .focus-option:hover { transform: translateY(-2px); }
+    .review-actions .primary:enabled:hover::after { animation: cp-scan .78s ease; }
+    .review-actions .primary:enabled:hover svg { transform: rotate(-13deg) scale(1.13); }
+    .back-to-editor:hover svg { transform: translateY(-3px); }
+    .example-list button:hover svg { transform: translateX(3px); }
+    .pane-actions button:enabled:hover svg { transform: scale(1.12); }
+  }
+}
+html[data-motion="reduced"] *, html[data-motion="reduced"] *::before, html[data-motion="reduced"] *::after,
+html[data-motion="reduced"] dialog::backdrop {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after, dialog::backdrop {
+    animation: none !important;
+    transition: none !important;
+  }
+}

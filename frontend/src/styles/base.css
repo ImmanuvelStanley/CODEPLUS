@@ -128,11 +128,3 @@ pre, code, kbd { font-family: var(--font-mono); }
   background: #4d32c5;
   border-color: #482dbd;
 }
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: .01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: .01ms !important;
-    scroll-behavior: auto !important;
-  }
-}

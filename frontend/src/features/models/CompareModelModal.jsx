@@ -230,7 +230,7 @@ export default function CompareModelModal({
       }}
     >
       <div
-        className="modal-card"
+        className="modal-card" role="dialog" aria-modal="true" aria-label="Compare models"
         onClick={(e) => e.stopPropagation()}
         style={{
           width: '100%',

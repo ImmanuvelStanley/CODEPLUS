@@ -17,7 +17,7 @@ export default function ReviewSettings({
       <div>
         <span className="field-title">AI model</span>
         <button className="model-field" onClick={() => open('settings')} aria-label="Choose AI model">
-          <Bot size={18} /><span>{model?.name || settings.model}</span>
+          <Bot size={18} /><span key={settings.provider + settings.model}>{model?.name || settings.model}</span>
           <small>{brand?.brand.replace(' Cloud', '') || settings.provider}</small><ChevronDown size={16} />
         </button>
       </div>

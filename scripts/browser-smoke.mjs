@@ -26,7 +26,35 @@ try {
   const button = name => page.getByRole('button', { name, exact: true });
   await page.goto(url);
   await page.locator('.cm-content').waitFor();
-  for (const width of [360, 768, 1024, 1440]) {
+  const art = page.locator('.art-cap');
+  const animation = () => art.evaluate(node => getComputedStyle(node).animationName);
+  const motion = button('Reduce motion');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  assert.equal(await animation(), 'cp-fan');
+  await motion.click();
+  assert.equal(await animation(), 'none');
+  await page.reload();
+  await page.locator('.cm-content').waitFor();
+  assert.equal(await motion.getAttribute('aria-pressed'), 'true');
+  assert.equal(await animation(), 'none');
+  await motion.click();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  assert.equal(await animation(), 'none');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const hints = new Set();
+  const symbols = new Set();
+  for (const choice of await page.locator('.focus-option').all()) {
+    await choice.click();
+    hints.add(await page.locator('.focus-hint').innerText());
+    symbols.add(await page.locator('.art-symbol').getAttribute('class'));
+  }
+  assert.equal(hints.size, 6);
+  assert.equal(symbols.size, 6);
+  await page.locator('[data-mode="general"]').click();
+  await page.getByTitle('Expand editor').click();
+  await page.keyboard.press('Escape');
+  await page.getByTitle('Expand editor').waitFor();
+  for (const width of [320, 360, 390, 768, 820, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Overflow at ' + width);
     const number = page.locator('.cm-lineNumbers .cm-gutterElement').filter({ hasText: /^1$/ });

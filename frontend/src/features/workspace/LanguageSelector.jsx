@@ -113,7 +113,7 @@ export default function LanguageSelector({ selected, onChange }) {
         aria-expanded={isOpen}
         aria-label={`Language, ${currentLang.label}`}
       >
-        <span className="lang-trigger-name">{currentLang.label}</span>
+        <span className="lang-trigger-name" key={selected}>{currentLang.label}</span>
 
         <ChevronDown
           size={16}
