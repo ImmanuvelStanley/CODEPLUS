@@ -29,6 +29,11 @@ try {
   for (const width of [360, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Overflow at ' + width);
+    const number = page.locator('.cm-lineNumbers .cm-gutterElement').filter({ hasText: /^1$/ });
+    const firstLine = page.locator('.cm-content .cm-line').first();
+    await number.waitFor();
+    const [gutter, line] = await Promise.all([number.boundingBox(), firstLine.boundingBox()]);
+    assert(Math.abs(gutter.y - line.y) < 2, 'Line numbers misaligned at ' + width);
   }
   await page.getByTitle('Copy code').click();
   assert.match(await page.evaluate(() => navigator.clipboard.readText()), /fibonacci/);

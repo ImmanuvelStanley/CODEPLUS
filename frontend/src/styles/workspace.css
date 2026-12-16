@@ -62,7 +62,7 @@
 }
 .editor-pane .cm-gutters { background: #151824; color: #8189a6; border: 0; }
 .editor-pane .cm-lineNumbers .cm-gutterElement { min-width: 45px; padding-right: 10px; }
-.editor-pane .cm-content, .editor-pane .cm-gutter { padding-block: 15px; }
+.editor-pane .cm-content { padding-block: 15px; }
 .editor-pane .cm-line { padding-left: 10px; }
 .editor-pane .cm-activeLine, .editor-pane .cm-activeLineGutter { background: #222638; }
 .editor-pane .cm-cursor { border-color: #b6a6ff; }
