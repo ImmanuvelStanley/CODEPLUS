@@ -5,7 +5,6 @@
  */
 
 const { getCodeReview } = require('../ai.services');
-const { SUPPORTED_PROVIDERS, resolveApiKey } = require('./providers');
 
 /**
  * Normalizes issue title and category for cross-model alignment
@@ -45,21 +44,21 @@ function issuesMatch(a, b) {
  * Analyzes multiple model review outputs and extracts consensus, discrepancies, and recommendations
  */
 function computeModelConsensus(modelRuns) {
-  const validRuns = modelRuns.filter((r) => r.status === 'fulfilled' && r.value && r.value.result);
+  const validRuns = modelRuns.filter((r) => r.status === 'fulfilled' && r.value?.result && r.value.result.source !== 'local');
   if (validRuns.length === 0) {
     return {
-      agreementScore: 0,
+      agreementScore: null,
       consensusIssues: [],
       uniqueInsights: [],
-      recommendation: 'All model analyses failed or returned empty outputs.',
+      recommendation: 'No provider responses were available. Local checks do not count toward model agreement.',
     };
   }
 
   if (validRuns.length === 1) {
     const single = validRuns[0].value;
     return {
-      agreementScore: 100,
-      consensusIssues: single.result.issues || [],
+      agreementScore: null,
+      consensusIssues: [],
       uniqueInsights: [],
       recommendation: `Single model (${single.name}) analysis completed. Run with 2 or more models to evaluate cross-model consensus.`,
     };
@@ -152,7 +151,7 @@ function computeModelConsensus(modelRuns) {
   const mostStrict = [...scores].sort((a, b) => a.score - b.score)[0];
 
   if (consensusIssues.length > 0) {
-    recommendation = `High Confidence Consensus: ${consensusIssues.length} issue(s) were independently verified across multiple models (${consensusIssues.map((c) => c.title).slice(0, 2).join(', ')}). ${mostStrict.name} performed the most rigorous security inspection, while ${fastest.name} delivered the fastest response (${(fastest.latencyMs / 1000).toFixed(2)}s).`;
+    recommendation = `Review overlap: ${consensusIssues.length} issue(s) appeared in multiple reviews (${consensusIssues.map((c) => c.title).slice(0, 2).join(', ')}). ${mostStrict.name} gave the lowest score, while ${fastest.name} delivered the fastest response (${(fastest.latencyMs / 1000).toFixed(2)}s).`;
   } else {
     recommendation = `Models presented differing perspectives on code quality. Inspect both ${validRuns[0].value.name} and ${validRuns[1].value.name} to choose the appropriate refactoring approach for your architecture.`;
   }
@@ -198,7 +197,7 @@ async function compareCodeReviews(code, language, reviewMode, modelsToCompare = 
         return {
           provider: m.provider,
           model: m.model,
-          name: m.name || `${m.provider.toUpperCase()} (${m.model})`,
+          name: result.source === 'local' ? `Local checks · ${m.model} unavailable` : m.name || m.model,
           latencyMs,
           result,
         };

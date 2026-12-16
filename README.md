@@ -32,7 +32,7 @@ Open [localhost:5173](http://localhost:5173). Vite forwards API requests to Expr
 
 **Optional provider setup** — Copy [backend/.env.example](backend/.env.example) to `backend/.env`, fill in the relevant server credentials and restart the backend. Select the corresponding model in **Settings**. Model availability depends on the provider and account. An Ollama server must be reachable from the backend.
 
-> **Before using real code**  
+> **Before using real code**
 > The server may send submitted content to configured providers. Reviews can be saved in browser and server history. Anyone with a generated share link may see the source and results. Use non-sensitive examples and read the [deployment notes](docs/deployment.md) before exposing a server.
 
 ## Review a file

@@ -58,7 +58,7 @@ function sanitizeParsedObject(obj, rawCode = '', language = 'javascript') {
     const title = typeof res.title === 'string' && res.title ? res.title : `${(obj.detectedLanguage || language).toUpperCase()} Documentation & Standards`;
     const url = typeof res.url === 'string' && res.url.startsWith('http') ? res.url : (language === 'python' ? 'https://docs.python.org/3/' : 'https://developer.mozilla.org/');
     const reason = typeof res.reason === 'string' && res.reason ? res.reason : 'Key documentation reference for syntax, type safety, and best practices.';
-    
+
     let category = typeof res.category === 'string' && res.category ? res.category : '';
     if (!category) {
       const lower = (title + ' ' + reason).toLowerCase();

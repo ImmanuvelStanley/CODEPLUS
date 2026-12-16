@@ -276,7 +276,7 @@ function renderTerminalOutput(result, options, filePath, language) {
   const med = Math.max(result.mediumCount || 0, issueMeds);
   const low = Math.max(result.lowCount || 0, issueLows);
 
-  let score = result.overallScore;
+  let score = result.metrics?.healthScore ?? result.overallScore;
   if (score === undefined || score === null) {
     score = Math.max(15, 100 - (critical * 25 + high * 15 + med * 8 + low * 3));
   }
@@ -290,7 +290,7 @@ function renderTerminalOutput(result, options, filePath, language) {
 
   console.log(`  ${c.dim}Target:${c.reset}       ${c.bold}${filePath || 'stdin'}${c.reset} (${language})`);
   console.log(`  ${c.dim}Audit Mode:${c.reset}   ${c.magenta}${options.mode}${c.reset}`);
-  console.log(`  ${c.dim}AI Engine:${c.reset}    ${c.blue}${options.provider}${c.reset} ${options.model ? `(${options.model})` : ''}`);
+  console.log(`  ${c.dim}Engine:${c.reset}    ${c.blue}${result.source === 'local' ? 'Local checks' : options.provider}${c.reset} ${result.source !== 'local' && options.model ? `(${options.model})` : ''}`);
   console.log(`  ${c.dim}Overall Score:${c.reset}${scoreColor}${c.bold} ${score}/100${c.reset}`);
 
   const pills = [];
@@ -298,7 +298,7 @@ function renderTerminalOutput(result, options, filePath, language) {
   if (high > 0) pills.push(`${c.yellow}${c.bold}HIGH: ${high}${c.reset}`);
   if (med > 0) pills.push(`${c.cyan}MEDIUM: ${med}${c.reset}`);
   if (low > 0) pills.push(`${c.gray}LOW: ${low}${c.reset}`);
-  if (pills.length === 0) pills.push(`${c.green}${c.bold}0 ISSUES FOUND — PRODUCTION READY${c.reset}`);
+  if (pills.length === 0) pills.push(`${c.green}${c.bold}No issues reported${c.reset}`);
 
   console.log(`  ${c.dim}Flaw Summary:${c.reset} ${pills.join('  ')}`);
 
@@ -339,7 +339,7 @@ function renderTerminalOutput(result, options, filePath, language) {
   }
 
   if (result.testCases && result.testCases.length > 0) {
-    console.log(`\n${c.bold}GENERATED UNIT TESTS (${result.testCases.length}):${c.reset}`);
+    console.log(`\n${c.bold}SUGGESTED TESTS (${result.testCases.length}):${c.reset}`);
     result.testCases.forEach((tc, idx) => {
       console.log(`  ${c.cyan}✓${c.reset} ${c.bold}${tc.name || `Test #${idx + 1}`}${c.reset}: ${c.dim}${tc.description || ''}${c.reset}`);
     });
@@ -359,14 +359,14 @@ function renderMarkdownOutput(result, options, filePath, language) {
   const med = Math.max(result.mediumCount || 0, issueMeds);
   const low = Math.max(result.lowCount || 0, issueLows);
 
-  let score = result.overallScore;
+  let score = result.metrics?.healthScore ?? result.overallScore;
   if (score === undefined || score === null) {
     score = Math.max(15, 100 - (critical * 25 + high * 15 + med * 8 + low * 3));
   }
 
   let md = `## 🛡️ Codeplus AI Code Review Report\n\n`;
   md += `**Target File:** \`${filePath || 'stdin'}\` (${language})\n`;
-  md += `**Review Mode:** \`${options.mode}\` | **Provider:** \`${options.provider}\`\n\n`;
+  md += `**Review Mode:** \`${options.mode}\` | **Provider:** \`${result.source === 'local' ? 'Local checks' : options.provider}\`\n\n`;
 
   md += `### 📊 Quality & Security Scorecard\n\n`;
   md += `| Overall Score | Critical | High | Medium | Low | Time Complexity | Space Complexity |\n`;
@@ -486,7 +486,7 @@ async function main() {
   const language = options.lang || detectLanguageFromPath(options.filePath);
 
   if (options.format === 'terminal') {
-    console.log(`${c.dim}Analyzing ${options.filePath || 'stdin'} with Codeplus NOVA (${options.provider})...${c.reset}`);
+    console.log(`${c.dim}Analyzing ${options.filePath || 'stdin'} with CodePlus (${options.provider})...${c.reset}`);
   }
 
   let result;

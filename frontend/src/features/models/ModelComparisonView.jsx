@@ -186,7 +186,7 @@ export default function ModelComparisonView({
                   Consensus Agreement
                 </div>
                 <div style={{ fontSize: '1.1rem', fontWeight: 900, color: consensus.agreementScore >= 70 ? '#059669' : '#d97706' }}>
-                  {consensus.agreementScore ?? 85}%
+                  {Number.isFinite(consensus.agreementScore) ? consensus.agreementScore + '%' : 'Unavailable'}
                 </div>
               </div>
               <Award size={26} color={consensus.agreementScore >= 70 ? '#059669' : '#d97706'} />
@@ -229,7 +229,7 @@ export default function ModelComparisonView({
         <div className="model-comparison-grid">
           {models.map((m, idx) => {
             const res = m.result || {};
-            const score = res.overallScore ?? res.metrics?.healthScore ?? res.healthScore ?? 80;
+            const score = res.overallScore ?? res.metrics?.healthScore ?? res.healthScore ?? '—';
             const issues = res.issues || [];
             const critical = res.criticalCount ?? issues.filter((i) => (i.severity || '').toLowerCase() === 'critical').length;
             const high = res.highCount ?? issues.filter((i) => (i.severity || '').toLowerCase() === 'high').length;
@@ -421,7 +421,7 @@ export default function ModelComparisonView({
             </div>
           </div>
           <p style={{ fontSize: '0.74rem', color: '#b45309', marginBottom: 12 }}>
-            These issues were independently discovered and confirmed by 2 or more separate AI models, representing guaranteed bugs or vulnerabilities.
+            Multiple reviews flagged similar findings. Check each one against the source.
           </p>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -468,7 +468,7 @@ export default function ModelComparisonView({
                     }}
                   >
                     <Check size={11} style={{ marginRight: 4, verticalAlign: '-1px' }} />
-                    Verified by {issue.confirmedByModels?.join(', ') || 'All Models'}
+                    Reported by {issue.confirmedByModels?.join(', ') || 'All Models'}
                   </span>
                 </div>
 

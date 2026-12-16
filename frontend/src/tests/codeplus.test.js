@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { autoDetectLanguage } from '../utils/languageDetector';
-import { extractLineNumber } from '../utils/codemirrorDiagnostics';
+import { Text } from '@codemirror/state';
+import { buildDiagnostics, extractLineNumber } from '../utils/codemirrorDiagnostics';
 
 // Node environment localStorage & window polyfill
 const storage = new Map();
@@ -195,4 +196,11 @@ public class UserService {
       }
     });
   });
+});
+
+it('supports repeated and out-of-order editor diagnostics', () => {
+  const doc = Text.of(['first', 'second', 'third']);
+  const ranges = buildDiagnostics(doc, [{ lineNo: 3 }, { lineHint: 2 }, { lineNo: 1 }, { lineNo: 1 }]);
+  expect(ranges.size).toBe(8);
+  expect(extractLineNumber({ lineHint: 2 }, doc.lines)).toBe(2);
 });

@@ -7,7 +7,7 @@ import LearningResources from './LearningResources';
 import ModelComparisonView from '../models/ModelComparisonView';
 import { formatCodeSyntax } from '../../utils/codeFormatter';
 
-import { parseComplexityString, AnimatedConfidenceMeter, QualityScoreCard, IssueCard, TestCaseCard } from './ReviewCards';
+import { parseComplexityString, QualityScoreCard, IssueCard, TestCaseCard } from './ReviewCards';
 import AssistantChat from '../assistant/AssistantChat';
 
 function getCleanSummaryText(summary) {
@@ -149,7 +149,7 @@ export default function ReviewPanel({
             }}
           >
             <Code2 size={13} color={activeTab === 'audit' ? 'var(--accent-primary, #4f46e5)' : '#64748b'} />
-            <span>Single Model Audit</span>
+            <span>Review</span>
           </button>
 
           <button
@@ -173,7 +173,7 @@ export default function ReviewPanel({
             }}
           >
             <GitCompare size={13} color={activeTab === 'comparison' ? 'var(--accent-primary, #4f46e5)' : '#64748b'} />
-            <span>Comparison Arena</span>
+            <span>Comparison</span>
             <span
               style={{
                 fontSize: '0.64rem',
@@ -184,13 +184,13 @@ export default function ReviewPanel({
                 fontWeight: 700,
               }}
             >
-              {Object.keys(comparisonData.models || {}).length} Models
+              {Object.keys(comparisonData.models || {}).length}
             </span>
           </button>
         </div>
 
         {/* Right: Clean Consensus Badge */}
-        {comparisonData.consensus && (
+        {Number.isFinite(comparisonData.consensus?.agreementScore) && (
           <div
             style={{
               display: 'inline-flex',
@@ -393,9 +393,7 @@ export default function ReviewPanel({
     <CollapsibleSection
       key="tests"
       title={
-        reviewMode === 'test-generation'
-          ? 'Complete Unit Test Suite & Edge Cases'
-          : 'Suggested Unit Test Suite'
+        result.source === 'local' ? 'Test planning ideas' : 'Suggested unit tests'
       }
       icon={<TestTube2 size={16} />}
       badge={testCount}
@@ -440,10 +438,6 @@ export default function ReviewPanel({
   return (
     <div className="review-panel section-fade-in">
       {renderTabSwitcher()}
-
-      {/* Animated Confidence Meter — Analysis Depth Indicator */}
-      <AnimatedConfidenceMeter targetScore={result.metrics?.healthScore} />
-
 
       {/* Code Health & Quality Score Card */}
       <QualityScoreCard metrics={result.metrics} detectedLanguage={result.detectedLanguage} reviewMode={reviewMode} />
@@ -496,7 +490,7 @@ export default function ReviewPanel({
               style={{ padding: '5px 12px', fontSize: '0.76rem', display: 'inline-flex', alignItems: 'center', gap: 5 }}
             >
               {appliedRefactor ? <Check size={14} /> : <Zap size={14} />}
-              {appliedRefactor ? 'Applied to Editor!' : 'Apply AI Fix to Editor'}
+              {appliedRefactor ? 'Applied to Editor!' : 'Apply to editor'}
             </button>
           )}
         </div>

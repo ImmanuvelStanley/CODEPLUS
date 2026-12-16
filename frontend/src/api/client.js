@@ -540,4 +540,3 @@ export async function clearHistoryApi(clientIp) {
     console.warn('[Client] Failed to clear device history:', err.message);
   }
 }
-

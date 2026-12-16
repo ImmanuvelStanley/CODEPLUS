@@ -212,8 +212,8 @@ async function streamCodeAssistant(code, language = 'javascript', question = '',
   const model = options.model || '';
   const apiKey = options.apiKey || '';
 
-  const resolvedLevelKey = (level && level !== 'auto' && AGENT_LEVEL_CONFIG[level]) 
-    ? level 
+  const resolvedLevelKey = (level && level !== 'auto' && AGENT_LEVEL_CONFIG[level])
+    ? level
     : detectBestPersona(question, code, context);
   const selectedLevel = AGENT_LEVEL_CONFIG[resolvedLevelKey] || AGENT_LEVEL_CONFIG.senior;
 
@@ -388,8 +388,8 @@ async function askCodeAssistant(code, language = 'javascript', question = '', co
   const model = options.model || '';
   const apiKey = options.apiKey || '';
 
-  const resolvedLevelKey = (level && level !== 'auto' && AGENT_LEVEL_CONFIG[level]) 
-    ? level 
+  const resolvedLevelKey = (level && level !== 'auto' && AGENT_LEVEL_CONFIG[level])
+    ? level
     : detectBestPersona(question, code, context);
   const selectedLevel = AGENT_LEVEL_CONFIG[resolvedLevelKey] || AGENT_LEVEL_CONFIG.senior;
 
@@ -516,8 +516,8 @@ Provide a direct, complete, and technically structured answer with runnable solu
   }
 
   // NOVA local fallback response tailored by persona level
-  const resolvedFallbackKey = (level && level !== 'auto' && AGENT_LEVEL_CONFIG[level]) 
-    ? level 
+  const resolvedFallbackKey = (level && level !== 'auto' && AGENT_LEVEL_CONFIG[level])
+    ? level
     : detectBestPersona(question, code, context);
   const fallbackLevel = AGENT_LEVEL_CONFIG[resolvedFallbackKey] || AGENT_LEVEL_CONFIG.senior;
   const complexity = deriveCodeComplexity(code, language);

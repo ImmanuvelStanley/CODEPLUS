@@ -50,3 +50,7 @@ npm run test:browser
 ```
 
 The smoke test exercises the actual production bundle, including the clipboard, source restoration, examples, a local review, export menu, history and the model picker. It checks horizontal overflow at 360, 768, 1024 and 1440 pixels. Live provider responses and external repository availability depend on credentials, network access and service limits.
+
+The checks workflow runs the test suites, build, CLI and browser smoke test. A separate review workflow scans changed source files with the CLI and saves a report for seven days. Pushes use local rules. Pull requests and manual runs can use the repository's optional Groq secret. Findings are advisory. A failed CLI invocation fails the job.
+
+Model comparisons use the selected providers directly. If a model is unavailable, its local check is labelled and excluded from the agreement calculation. At least two provider responses are required to show an agreement score.

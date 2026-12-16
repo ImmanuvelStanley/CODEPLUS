@@ -162,6 +162,7 @@ async function callProviderCompletion({
   temperature = 0.15,
   maxTokens = 3000,
   timeoutMs = 15000,
+  strictModel = false,
 }) {
   const activeKey = resolveApiKey(provider, apiKey);
   const activeModel = model || SUPPORTED_PROVIDERS[provider]?.defaultModel || 'openai/gpt-oss-120b';
@@ -274,8 +275,11 @@ async function callProviderCompletion({
     }
   }
 
-  // ── 5. Automatic Background Execution via Server AI Engine ──
-  const groqKey = config.groqApiKey || process.env.GROQ_API_KEY || '';
+  // A different provider cannot stand in for a requested model in a comparison.
+  if (strictModel && provider !== 'groq') {
+    throw new Error('Selected provider unavailable for comparison.');
+  }
+  const groqKey = provider === 'groq' ? activeKey : resolveApiKey('groq');
   if (!groqKey) {
     throw new Error('AI Engine is not configured with an API key.');
   }
@@ -286,7 +290,7 @@ async function callProviderCompletion({
     adaptedSystemPrompt = `${PROVIDER_PERSONAS[provider]}\n\n${systemPrompt}`;
   }
 
-  const groqModel = resolveBestGroqModel(provider, activeModel);
+  const groqModel = provider === 'groq' ? activeModel : resolveBestGroqModel(provider, activeModel);
 
   const providerTemperatures = {
     groq: 0.14,
@@ -321,7 +325,7 @@ async function callProviderCompletion({
       const errMsg = errJson?.error?.message || '';
 
       // Instant failover if specific model (like qwen 1000 OTPM limit) is rate-limited:
-      if (res.status === 429 && groqModel !== 'openai/gpt-oss-20b') {
+      if (!strictModel && res.status === 429 && groqModel !== 'openai/gpt-oss-20b') {
         console.warn(`[Groq Failover] Model ${groqModel} rate-limited. Retrying instantly with high-throughput openai/gpt-oss-20b`);
         res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
           method: 'POST',
@@ -494,7 +498,7 @@ async function callProviderStream({
   }
 
   // ── Automatic Background AI Stream Engine (Groq with Persona) ──
-  const groqKey = config.groqApiKey || process.env.GROQ_API_KEY || '';
+  const groqKey = provider === 'groq' ? activeKey : resolveApiKey('groq');
   if (!groqKey) {
     throw new Error('AI Stream Engine is not configured with an API key.');
   }
@@ -504,7 +508,7 @@ async function callProviderStream({
     adaptedSystemPrompt = `${PROVIDER_PERSONAS[provider]}\n\n${systemPrompt}`;
   }
 
-  const groqModel = resolveBestGroqModel(provider, activeModel);
+  const groqModel = provider === 'groq' ? activeModel : resolveBestGroqModel(provider, activeModel);
 
   const providerTemperatures = {
     groq: 0.14,

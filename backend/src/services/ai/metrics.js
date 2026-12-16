@@ -127,7 +127,7 @@ function calculateQualityScores(issues = [], complexity = {}, code = '', languag
       sec = Math.max(15, Math.min(100, Math.round(sec)));
       perf = Math.max(15, Math.min(100, Math.round(perf)));
       maint = Math.max(15, Math.min(100, Math.round(maint)));
-      
+
       // Auto-reconcile health score with weighted formula
       if (health === null || health <= 0 || health > 100) {
         health = Math.round(0.35 * sec + 0.35 * perf + 0.30 * maint);
@@ -154,12 +154,6 @@ function calculateQualityScores(issues = [], complexity = {}, code = '', languag
       else if (health < 96) grade = 'A';
 
       const bugRiskLevel = health < 60 ? 'Critical' : health < 75 ? 'High' : health < 88 ? 'Medium' : 'Low';
-      const groundedAccuracy = typeof providedMetrics.groundedAccuracy === 'number'
-        ? Math.max(75, Math.min(99, Math.round(providedMetrics.groundedAccuracy)))
-        : issues.length > 0
-        ? Math.round(issues.reduce((acc, cur) => acc + (cur.confidence || 95), 0) / issues.length)
-        : 98;
-
       return {
         healthScore: health,
         grade: typeof providedMetrics.grade === 'string' && providedMetrics.grade ? providedMetrics.grade : grade,
@@ -167,8 +161,6 @@ function calculateQualityScores(issues = [], complexity = {}, code = '', languag
         performanceScore: perf,
         maintainabilityScore: maint,
         bugRiskLevel: typeof providedMetrics.bugRiskLevel === 'string' && providedMetrics.bugRiskLevel ? providedMetrics.bugRiskLevel : bugRiskLevel,
-        groundedAccuracy,
-        criticVerification: 'PASSED (0 Hallucinations Gate)',
       };
     }
   }
@@ -271,10 +263,6 @@ function calculateQualityScores(issues = [], complexity = {}, code = '', languag
 
   const bugRiskLevel = finalHealth < 60 ? 'Critical' : finalHealth < 75 ? 'High' : finalHealth < 88 ? 'Medium' : 'Low';
 
-  const avgConfidence = issues.length > 0
-    ? Math.round(issues.reduce((acc, cur) => acc + (cur.confidence || 95), 0) / issues.length)
-    : 98;
-
   return {
     healthScore: finalHealth,
     grade,
@@ -282,8 +270,6 @@ function calculateQualityScores(issues = [], complexity = {}, code = '', languag
     performanceScore: finalPerformance,
     maintainabilityScore: finalMaintainability,
     bugRiskLevel,
-    groundedAccuracy: avgConfidence,
-    criticVerification: 'PASSED (0 Hallucinations Gate)',
   };
 }
 

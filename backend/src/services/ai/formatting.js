@@ -375,7 +375,7 @@ function generateIdiomaticRefactor(code, language = 'javascript', reviewMode = '
     }
   } else if (lang === 'cpp' || lang === 'c++') {
     refactored = code
-      .replace(/static\s+int\s+findMax\(\s*const\s+std::vector<int>&\s*([a-zA-Z0-9_]+)\s*\)\s*\{/g, 
+      .replace(/static\s+int\s+findMax\(\s*const\s+std::vector<int>&\s*([a-zA-Z0-9_]+)\s*\)\s*\{/g,
         'static int findMax(const std::vector<int>& $1) {\n        if ($1.empty()) {\n            throw std::invalid_argument("Empty collection");\n        }')
       .replace(/for\s*\(size_t\s+i\s*=\s*1;\s*i\s*<\s*([a-zA-Z0-9_]+)\.size\(\);\s*\+\+i\)/g, 'for (size_t i = 1; i < $1.size(); ++i)')
       .replace(/std::vector<int>\s+data\s*=/g, 'const std::vector<int> data =');

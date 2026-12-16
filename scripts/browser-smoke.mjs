@@ -46,6 +46,9 @@ try {
   await button('Review code').click();
   await page.getByText('Local checks', { exact: true }).waitFor();
   await page.locator('.review-summary').waitFor();
+  await page.setViewportSize({ width: 360, height: 800 });
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Mobile report overflow');
+  await page.setViewportSize({ width: 1440, height: 900 });
   await button('Export').click();
   await page.getByText(/Download Markdown Report/).waitFor();
   await button('Close results').click();

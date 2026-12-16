@@ -15,7 +15,7 @@ async function getCodeReview(code, language = 'python', reviewMode = 'general', 
 
   // Check cache first (isolated per client device IP)
   const cacheKey = `${provider}:${model}:${isComparison ? 'comp:' : ''}${code}`;
-  const cached = getCachedReview(cacheKey, language, reviewMode, clientIp);
+  const cached = !apiKey && getCachedReview(cacheKey, language, reviewMode, clientIp);
   if (cached) return cached;
 
   const systemPrompt = buildSystemPrompt(language, reviewMode, isComparison);
@@ -24,7 +24,7 @@ async function getCodeReview(code, language = 'python', reviewMode = 'general', 
   const timeoutMs = isComparison ? 15000 : 30000;
 
   // 1. If custom provider (Claude, OpenAI, Gemini, Ollama) or custom API key is passed:
-  if (provider !== 'groq' || apiKey) {
+  if (isComparison || provider !== 'groq' || apiKey) {
     try {
       const rawContent = await callProviderCompletion({
         provider,
@@ -35,10 +35,11 @@ async function getCodeReview(code, language = 'python', reviewMode = 'general', 
         temperature: 0.1,
         maxTokens,
         timeoutMs,
+        strictModel: isComparison,
       });
       const parsed = parseJsonFromResponse(rawContent, code, language);
       if (parsed) {
-        setCachedReview(cacheKey, language, reviewMode, parsed, clientIp);
+        if (!apiKey) setCachedReview(cacheKey, language, reviewMode, parsed, clientIp);
         return parsed;
       }
     } catch (err) {
@@ -47,7 +48,7 @@ async function getCodeReview(code, language = 'python', reviewMode = 'general', 
   }
 
   // 2. Groq Cloud Engine with dynamic model failover
-  if (config.groqApiKey) {
+  if (!isComparison && config.groqApiKey) {
     try {
       const preferred = (model && (model.startsWith('openai/') || model.startsWith('qwen/'))) ? model : 'openai/gpt-oss-120b';
       const chatCompletion = await callGroqWithFallback((modelName) =>
@@ -67,7 +68,7 @@ async function getCodeReview(code, language = 'python', reviewMode = 'general', 
 
       const parsed = parseJsonFromResponse(rawContent, code, language);
       if (parsed) {
-        setCachedReview(cacheKey, language, reviewMode, parsed, clientIp);
+        if (!apiKey) setCachedReview(cacheKey, language, reviewMode, parsed, clientIp);
         return parsed;
       }
     } catch (err) {
@@ -77,7 +78,6 @@ async function getCodeReview(code, language = 'python', reviewMode = 'general', 
 
   // Fallback to local heuristic engine
   const fallbackResult = generateLocalAnalysisFallback(code, language, reviewMode);
-  setCachedReview(cacheKey, language, reviewMode, fallbackResult, clientIp);
   return fallbackResult;
 }
 
@@ -91,7 +91,7 @@ async function streamCodeReview(code, language, reviewMode, res, options = {}) {
   const clientIp = options.clientIp || 'default';
 
   const cacheKey = `${provider}:${model}:${code}`;
-  const cached = getCachedReview(cacheKey, language, reviewMode, clientIp);
+  const cached = !apiKey && getCachedReview(cacheKey, language, reviewMode, clientIp);
   if (cached) {
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -141,7 +141,7 @@ async function streamCodeReview(code, language, reviewMode, res, options = {}) {
       if (clientDisconnected) return;
       const parsed = parseJsonFromResponse(fullContent, code, language);
       if (parsed) {
-        setCachedReview(cacheKey, language, reviewMode, parsed, clientIp);
+        if (!apiKey) setCachedReview(cacheKey, language, reviewMode, parsed, clientIp);
         res.write(`data: ${JSON.stringify({ token: '', done: true, result: parsed })}\n\n`);
         res.end();
         streamSucceeded = true;
@@ -191,7 +191,7 @@ async function streamCodeReview(code, language, reviewMode, res, options = {}) {
 
       const parsed = parseJsonFromResponse(fullContent, code, language);
       if (parsed) {
-        setCachedReview(cacheKey, language, reviewMode, parsed, clientIp);
+        if (!apiKey) setCachedReview(cacheKey, language, reviewMode, parsed, clientIp);
         res.write(`data: ${JSON.stringify({ token: '', done: true, result: parsed })}\n\n`);
         res.end();
         streamSucceeded = true;
@@ -206,7 +206,6 @@ async function streamCodeReview(code, language, reviewMode, res, options = {}) {
 
   // Fallback to local heuristic engine
   const fallbackResult = generateLocalAnalysisFallback(code, language, reviewMode);
-  setCachedReview(cacheKey, language, reviewMode, fallbackResult, clientIp);
 
   res.write(`data: ${JSON.stringify({ token: '', done: true, result: fallbackResult })}\n\n`);
   res.end();

@@ -1,5 +1,4 @@
 import { Decoration, ViewPlugin } from '@codemirror/view';
-import { RangeSetBuilder } from '@codemirror/state';
 
 /**
  * Extracts 1-indexed line number from issue lineHint or evidence
@@ -13,7 +12,8 @@ export function extractLineNumber(issue, totalLines = 1) {
 
   const hint = issue.lineHint || issue.origLineNumber || '';
   if (hint) {
-    const match = hint.match(/(?:lines?|L)\s*(\d+)/i);
+    if (/^\d+$/.test(hint)) return Math.max(1, Math.min(Number(hint), totalLines));
+    const match = String(hint).match(/(?:lines?|L)\s*(\d+)/i);
     if (match) {
       const num = parseInt(match[1], 10);
       if (num > 0) return Math.min(num, totalLines);
@@ -44,57 +44,31 @@ export function createDiagnosticsExtension(issues = []) {
       }
 
       buildDecorations(view) {
-        const builder = new RangeSetBuilder();
-        const doc = view.state.doc;
-        const totalLines = doc.lines;
-
-        // Collect and sort decorations by position
-        const sortedMarks = [];
-
-        issues.forEach((issue) => {
-          const lineNum = extractLineNumber(issue, totalLines);
-          if (lineNum > 0 && lineNum <= totalLines) {
-            const line = doc.line(lineNum);
-            const sev = (issue.severity || 'high').toLowerCase();
-
-            // Line decoration (subtle tinted background and left border)
-            builder.add(
-              line.from,
-              line.from,
-              Decoration.line({
-                class: `cm-diagnostic-line cm-diagnostic-line--${sev}`,
-                attributes: { 'data-issue-title': issue.title || 'Issue' },
-              })
-            );
-
-            // Text mark decoration (wavy squiggly underline)
-            if (line.length > 0) {
-              sortedMarks.push({
-                from: line.from,
-                to: line.to,
-                severity: sev,
-              });
-            }
-          }
-        });
-
-        // Add sorted text squiggly marks
-        sortedMarks.sort((a, b) => a.from - b.from);
-        sortedMarks.forEach((mark) => {
-          builder.add(
-            mark.from,
-            mark.to,
-            Decoration.mark({
-              class: `cm-diagnostic-squiggly cm-diagnostic--${mark.severity}`,
-            })
-          );
-        });
-
-        return builder.finish();
+        return buildDiagnostics(view.state.doc, issues);
       }
     },
     {
       decorations: (v) => v.decorations,
     }
   );
+}
+
+// A provider can return findings in severity order and several on the same line.
+// Sort the line and text ranges together before handing them to CodeMirror.
+export function buildDiagnostics(doc, issues) {
+  const ranges = [];
+  for (const issue of issues) {
+    const line = doc.line(extractLineNumber(issue, doc.lines));
+    const severity = String(issue.severity || 'info').toLowerCase();
+    ranges.push(Decoration.line({
+      class: `cm-diagnostic-line cm-diagnostic-line--${severity}`,
+      attributes: { 'data-issue-title': issue.title || 'Issue' },
+    }).range(line.from));
+    if (line.length) {
+      ranges.push(Decoration.mark({
+        class: `cm-diagnostic-squiggly cm-diagnostic--${severity}`,
+      }).range(line.from, line.to));
+    }
+  }
+  return Decoration.set(ranges, true);
 }

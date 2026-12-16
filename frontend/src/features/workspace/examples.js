@@ -9,16 +9,16 @@ const app = express();
 
 app.post('/api/users/profile', async (req, res) => {
   const { username, role } = req.body;
-  
+
   // Vulnerability 1: SQL Injection via direct concatenation
   const query = "SELECT * FROM users WHERE username = '" + username + "'";
   const user = await db.query(query);
-  
+
   // Vulnerability 2: Insecure Privilege Escalation without authorization checks
   if (role) {
     await db.query("UPDATE users SET role = '" + role + "' WHERE username = '" + username + "'");
   }
-  
+
   // Vulnerability 3: Reflected XSS payload in HTML response
   res.send("<h1>Welcome " + username + "</h1>");
 });`
@@ -30,7 +30,7 @@ app.post('/api/users/profile', async (req, res) => {
     code: `# Inefficient Duplicate Detection with Quadratic O(N^2) Complexity
 def find_duplicate_transactions(transactions):
     duplicates = []
-    
+
     # Nested iteration over large list - High CPU & time complexity
     for i in range(len(transactions)):
         for j in range(i + 1, len(transactions)):
@@ -38,7 +38,7 @@ def find_duplicate_transactions(transactions):
                 # Redundant linear search in array
                 if transactions[i] not in duplicates:
                     duplicates.append(transactions[i])
-                    
+
     return duplicates
 
 # Sample transaction stream

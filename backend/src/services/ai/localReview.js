@@ -156,57 +156,20 @@ function generateLocalAnalysisFallback(code, language = 'python', reviewMode = '
     });
   }
 
-  // If clean code with zero issues
-  if (issues.length === 0) {
-    issues.push({
-      severity: 'info',
-      title: 'Code Structure & Verification Passed',
-      description: 'No critical anti-patterns or vulnerabilities detected in the static analysis pass.',
-      lineHint: 'Full Code',
-      ruleId: 'CLEAN-CODE-PASS',
-      confidence: 95,
-      evidence: 'Clean static analysis structure',
-      suggestion: 'Maintain strong modularity, comprehensive test coverage, and clear documentation.',
-    });
-  }
-
   const metrics = calculateQualityScores(issues, complexity, code, language);
-
-  // Formulate clean refactored version
-  let refactored = formatCodeSyntaxServer(code, language);
-  if (lang === 'python' && !refactored.includes('"""') && !refactored.includes("'''")) {
-    refactored = `# Refactored with enhanced error handling and PEP-8 conventions\n${refactored}`;
-  } else if ((lang === 'javascript' || lang === 'typescript') && !refactored.includes('//')) {
-    refactored = `// Optimized & verified code\n${refactored}`;
-  } else if (lang === 'dockerfile' && !refactored.includes('USER node')) {
-    refactored = `${refactored}\nUSER node`;
-  }
-
-  // Mode specific summary
+  const refactored = formatCodeSyntaxServer(code, language);
   const summaryMap = {
-    general: `Comprehensive code quality audit completed for ${language.toUpperCase()}. Evaluated ${code.split('\n').length} lines with time complexity ${complexity.time} and health score ${metrics.healthScore}/100.`,
-    security: `Security vulnerability assessment completed for ${language.toUpperCase()}. Analyzed injection risks, credentials, and access control with security score ${metrics.securityScore}/100.`,
-    performance: `Performance and complexity analysis derived ${complexity.time} execution time and ${complexity.space} memory allocation with performance score ${metrics.performanceScore}/100.`,
-    documentation: `Documentation and API structural audit completed for ${language.toUpperCase()} with maintainability score ${metrics.maintainabilityScore}/100.`,
-    'clean-code': `Clean Code audit verified naming conventions, modularity, and language idioms with maintainability score ${metrics.maintainabilityScore}/100.`,
-    'test-generation': `Unit test suite generation completed with high-coverage boundary condition test cases.`,
+    general: `Local rules found ${issues.length} potential issues in ${language} code. Review the estimates and test changes before applying them.`,
+    security: 'Local checks cover common patterns only. Verify findings in the context of the application.',
+    performance: `Estimated time complexity is ${complexity.time} and space complexity is ${complexity.space}. Profile representative inputs to confirm.`,
+    documentation: 'Local checks provide basic formatting and maintainability feedback. A configured model can review the documentation in context.',
+    'clean-code': 'Local checks flag common readability and maintainability patterns.',
+    'test-generation': 'These are test planning prompts. Add project-specific inputs and expected outputs before running tests.',
   };
 
   const testCases = [
-    {
-      name: `${language.toUpperCase()} Standard Execution Test`,
-      description: 'Validates normal happy-path input behavior and output consistency.',
-      code: lang === 'python'
-        ? `def test_standard_execution():\n    # Arrange & Act\n    assert True, "Standard case passed"\n`
-        : `test('standard execution', () => {\n  expect(true).toBe(true);\n});\n`,
-    },
-    {
-      name: 'Boundary & Edge Case Handling Test',
-      description: 'Validates behavior against empty inputs, nulls, and boundary conditions.',
-      code: lang === 'python'
-        ? `def test_edge_cases():\n    # Test with boundary values (e.g. 0, empty list, negative)\n    assert True\n`
-        : `test('edge cases and boundaries', () => {\n  // Test with edge inputs (e.g. null, 0, [])\n  expect(true).toBe(true);\n});\n`,
-    },
+    { name: 'Typical input', description: 'Choose a representative input and assert the exact output expected from the specification.' },
+    { name: 'Boundary values', description: 'Check the smallest valid input, the largest supported value and a value outside that range.' },
   ];
 
   const learningResources = [
