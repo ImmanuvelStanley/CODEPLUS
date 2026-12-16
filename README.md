@@ -1,161 +1,75 @@
-# Codeplus NOVA
+<div align="center">
+  <img src="frontend/public/mark.svg" width="68" alt="" />
+  <h1>CodePlus</h1>
+  <p>Review code, compare suggestions and inspect changes before applying them.</p>
+  <a href="https://github.com/ImmanuvelStanley/CODEPLUS/actions/workflows/checks.yml"><img alt="Build and tests" src="https://github.com/ImmanuvelStanley/CODEPLUS/actions/workflows/checks.yml/badge.svg?branch=main"></a>
+  <img alt="Node.js 22" src="https://img.shields.io/badge/Node.js-22-19644e">
+  <img alt="React 19" src="https://img.shields.io/badge/React-19-5d43da">
+  <p><a href="#quick-start">Quick start</a> · <a href="#review-a-file">CLI</a> · <a href="docs/architecture.md">Architecture</a> · <a href="docs/deployment.md">Deployment</a></p>
+</div>
 
-Enterprise AI Code Review, Static Analysis & Multi-Model Intelligence Suite providing real-time feedback on security vulnerabilities, performance bottlenecks, asymptotic complexity, maintainability, and automated remediation.
+## Review a snippet
 
-![Node.js](https://img.shields.io/badge/Node.js-20%2B-green) ![React](https://img.shields.io/badge/React-19-blue) ![License](https://img.shields.io/badge/license-MIT-purple) ![Tests](https://img.shields.io/badge/tests-36%20passing-success) ![Status](https://img.shields.io/badge/production-ready-brightgreen)
+1. Open **Examples** and choose **Duplicate transactions**, or paste your own code. **Import from GitHub** accepts public file and repository links.
+2. Check the language and choose a focus. General, security, performance, clean code, documentation and unit tests are available.
+3. Choose **Review code** or press **Ctrl+Enter** in the editor (**⌘+Enter** on macOS). Inspect the summary, issues and proposed diff before applying a change.
+4. Use **Compare models** to choose multiple configurations. **History** reopens earlier work. **Export** offers Markdown, unified diffs, clipboard actions and a sharing dialog.
 
----
+The web app and command line use the same review service. When no provider is configured, the default review runs local rules. A **Local checks** label identifies that fallback. Treat scores and complexity estimates as suggestions and verify changes with tests.
 
-## Capabilities & Architecture
+## Quick start
 
-### Review Modes & Personas
-- **Clean Code & Maintainability**: Evaluates cyclomatic complexity, DRY principles, readability, and idiomatic refactoring.
-- **Security Audit**: OWASP Top 10 detection, SQLi/XSS vulnerability identification, and mitigation recipes.
-- **Performance Optimization**: Algorithmic complexity derivation (Big-O time and space), loop unrolling, and memory footprint analysis.
-- **Documentation Engine**: API documentation, JSDoc/Docstring coverage, and README verification.
-- **Test Generation**: Automated unit test generation for boundary conditions, edge cases, and regression suites.
+Install Git and Node.js 22.12 or newer. From a terminal in VS Code, run the following commands.
 
-### Multi-Model AI Routing & BYOK (Bring Your Own Key)
-- **Groq** (Default ultra-fast inference with Llama 3.3 70B & DeepSeek R1)
-- **Anthropic Claude** (Claude 3.5 Sonnet / Claude 3.5 Haiku)
-- **OpenAI** (GPT-4o, GPT-4o Mini, o3-mini)
-- **Google Gemini** (Gemini 2.5 Flash, Gemini 1.5 Pro)
-- **Local Ollama** (Self-hosted privacy-focused DeepSeek R1 & Qwen 2.5 Coder)
-
-### Codeplus CLI & CI/CD Quality Gate
-- Direct terminal code review: `codeplus review <file>`
-- Automated GitHub Actions PR audit workflow (`.github/workflows/codeplus.yml`)
-- Quality Gate enforcement with `--fail-on-critical` and exit code verification
-
-### Built-in Developer Tools
-- **Side-by-Side & Unified Diff**: Review line-by-line differences and apply fixes directly to the active editor buffer.
-- **Sandboxed Runtime Execution**: Run JavaScript (Node.js VM) and Python 3 natively in the browser and server.
-- **Real-Time Streaming Assistant (NOVA)**: Server-Sent Events (SSE) streaming answers with automated expertise routing.
-- **Device-Isolated History**: IP-isolated user session persistence with zero cross-tenant contamination.
-- **Permanent Review Sharing**: One-click encrypted permalinks for PR comments and team discussions.
-
----
-
-## Project Structure
-
-```
-Codeplus/
-├── .github/workflows/
-│   └── codeplus.yml              # CI/CD Quality Gate & automated PR review workflow
-├── api/
-│   └── index.js                  # Serverless function bridge for Vercel/Netlify
-├── backend/
-│   ├── src/
-│   │   ├── config/index.js       # Environment & security configuration
-│   │   ├── controllers/          # AI review, streaming, assistant, and history controllers
-│   │   ├── middleware/           # Rate limiter, Zod input validator, global error handler
-│   │   ├── routes/               # Express REST & SSE endpoints
-│   │   ├── services/             # Multi-provider routing, AST complexity, VM compiler
-│   │   └── app.js                # Express application configuration
-│   ├── tests/
-│   │   └── api.test.js           # 18 Jest unit & integration tests
-│   ├── server.js                 # HTTP server entry point with defensive startup
-│   ├── .env.example              # Environment variables template
-│   └── package.json
-├── frontend/
-│   ├── src/
-│   │   ├── api/client.js         # Resilient API client (fetch, SSE streaming, BYOK headers)
-│   │   ├── components/           # Modular React components (Editor, ReviewPanel, etc.)
-│   │   ├── hooks/useCodeReview.js# Custom review lifecycle hook
-│   │   ├── utils/                # Language detection, CodeMirror diagnostics, formatters
-│   │   ├── tests/                # 13 Vitest unit & integration tests
-│   │   ├── App.jsx               # Main desktop/mobile interface
-│   │   └── index.css             # Cyber-glass vanilla CSS design system
-│   ├── index.html                # SEO-optimized HTML entry
-│   ├── vite.config.js            # Vite build, chunk isolation & reverse proxy
-│   └── package.json
-├── cli.js                        # Codeplus standalone CLI tool
-├── vercel.json                   # Zero-config Vercel production deployment
-├── docker-compose.yml            # Containerized deployment manifest
-└── README.md
-```
-
----
-
-## Quick Start
-
-### Prerequisites
-- **Node.js 20+**
-- **Groq API Key** — Free tier available at [console.groq.com/keys](https://console.groq.com/keys)
-
-### 1. Environment Setup
-
-```bash
-# Configure backend environment
-cp backend/.env.example backend/.env
-# Add your GROQ_API_KEY to backend/.env
-```
-
-### 2. Dependency Installation
-
-```bash
-npm install
-cd backend && npm install
-cd ../frontend && npm install
-cd ..
-```
-
-### 3. Launch Development Environment
-
-```bash
-# Starts both Backend (port 3000) and Frontend (port 5173) concurrently:
+```sh
+git clone https://github.com/ImmanuvelStanley/CODEPLUS.git
+cd CODEPLUS
+npm run setup
 npm run dev
 ```
 
-Open **http://localhost:5173** in your browser.
+Open [localhost:5173](http://localhost:5173). Vite forwards API requests to Express on port 3000. Check [the health endpoint](http://localhost:3000/health) if the editor loads but reviews fail.
 
----
+**Optional provider setup** — Copy [backend/.env.example](backend/.env.example) to `backend/.env`, fill in the relevant server credentials and restart the backend. Select the corresponding model in **Settings**. Model availability depends on the provider and account. An Ollama server must be reachable from the backend.
 
-## Command Line Interface (CLI)
+> **Before using real code**  
+> The server may send submitted content to configured providers. Reviews can be saved in browser and server history. Anyone with a generated share link may see the source and results. Use non-sensitive examples and read the [deployment notes](docs/deployment.md) before exposing a server.
 
-Codeplus includes an enterprise CLI for developer terminals and automated build pipelines:
+## Review a file
 
-```bash
-# Display CLI commands and flags
+```sh
 node cli.js --help
-
-# Run a clean-code review on a file
-node cli.js review ./backend/server.js
-
-# Run a security audit and fail CI if high/critical issues are detected
-node cli.js review ./auth.js --mode security --fail-on-critical
-
-# Export a Markdown summary for Pull Request comments
-node cli.js review ./src/app.py --format markdown --output review.md
+node cli.js review backend/server.js --mode clean-code
+node cli.js review backend/server.js --format markdown --output .codeplus-reports/review.md
 ```
 
----
+Pass `--format json` for scripts or `--fail-on-critical` to set a failing exit status for high or critical findings. The CLI can also read standard input using `-` in place of the filename.
 
-## Automated Test Suites
+## Repository guide
 
-```bash
-# Run Backend Test Suite (18 tests: VM sandboxes, AST parsing, concurrency, routing)
-cd backend && npm test
+| Directory | Responsibility |
+| --- | --- |
+| [frontend/src/features](frontend/src/features) | Workspace, repository import, reviews, diff, model comparison and NOVA assistant |
+| [frontend/src/hooks](frontend/src/hooks) | Editor state, cancellation, history and review orchestration |
+| [frontend/src/styles](frontend/src/styles) | Design tokens, responsive layout and feature styles |
+| [backend/src](backend/src) | Express configuration, routes, controllers, middleware and storage |
+| [backend/src/services/ai](backend/src/services/ai) | Provider adapters, prompts, parsing, metrics, formatting, review cache and fallback |
+| [cli.js](cli.js) | Terminal entry point |
+| [scripts](scripts) and [.github/workflows](.github/workflows) | Browser tests and continuous integration |
 
-# Run Frontend Test Suite (18 tests: streaming, infinite loop safeguards, language detection, CodeMirror diagnostics, BYOK vault)
-cd frontend && npm test -- --run
+## Development commands
 
-# Validate Production Build
-npm run build
-```
+| Command | Purpose |
+| --- | --- |
+| `npm run setup` | Install dependencies from the three lockfiles |
+| `npm run dev:frontend` or `npm run dev:backend` | Start one service |
+| `npm test` | Run Jest and Vitest once |
+| `npm run check` | Run both test suites and build the frontend |
+| `npm run build` then `npm start` | Serve the compiled app and API at [localhost:3000](http://localhost:3000) |
+| `npm run test:browser` | Run the browser smoke test with Chrome after the build and Playwright setup |
 
----
+See [architecture and testing](docs/architecture.md) for the request flow and [deployment](docs/deployment.md) for Docker, Vercel and environment settings.
 
-## Production Security & Resilience
+## Licence
 
-- **Device IP Isolation**: Histories and caches are strictly segregated by client IP to prevent multi-tenant contamination.
-- **Rate Limiting**: Sliding window rate limits prevent API flooding.
-- **Input Sanitization & Schema Validation**: Strict Zod payload validation protects API boundaries.
-- **Defensive Error Handling**: Structured JSON error formatting with no raw stack traces exposed to clients.
-- **Zero Secrets Leakage**: API credentials and secrets are strictly decoupled from client payloads.
-
----
-
-## License
-
-MIT License.
+MIT, as declared in the existing backend package.

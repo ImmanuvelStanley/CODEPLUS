@@ -1,0 +1,52 @@
+# Architecture and testing
+
+## From source to report
+
+The React entry point mounts [App.jsx](../frontend/src/App.jsx). The app composes the workspace and loads the result view, repository browser, history, settings and comparison tools on demand.
+
+| Boundary | Responsibilities |
+| --- | --- |
+| [Workspace](../frontend/src/hooks/useWorkspace.js) | Owns the editor buffer, file, selected language, review focus and model selection. Coordinates restoring previous code and cancelling stale work. |
+| [Review lifecycle](../frontend/src/hooks/useCodeReview.js) | Manages streaming callbacks, a bounded in-memory result cache and review history. |
+| [API client](../frontend/src/api/client.js) | Sends JSON, reads server-sent events and falls back to the standard endpoint when streaming is unavailable. |
+| [HTTP routes](../backend/src/routes/ai.routes.js) | Bind requests to validation, rate limiting and controllers. |
+| [Review service](../backend/src/services/ai.services.js) | Provides a stable interface to the HTTP controllers, comparison service and CLI. |
+| [AI modules](../backend/src/services/ai) | Select a provider, build prompts, parse responses, estimate metrics and run local checks when needed. |
+
+## API overview
+
+| Request | Role |
+| --- | --- |
+| `GET /health`, `GET /api/meta` | Service status and supported options |
+| `POST /ai/get-review`, `POST /ai/stream-review` | Standard JSON and streaming reviews |
+| `POST /ai/compare-reviews` | Collect responses for selected model configurations |
+| `POST /ai/ask-assistant`, `POST /ai/ask-assistant/stream` | Follow-up questions with review context |
+| `POST /ai/github-import` | Load public GitHub content |
+| `GET /ai/history`, `POST /ai/history` | Read and save review history |
+| `DELETE /ai/history/:id`, `DELETE /ai/history` | Delete one entry or clear a history |
+| `POST /ai/share`, `GET /ai/share/:id` | Create and read a shared review |
+| `POST /ai/execute-code` | Run supported examples on the server. See [deployment limitations](deployment.md). |
+
+A basic review request uses the following body.
+
+```json
+{
+  "code": "def double(x):\n    return x * 2",
+  "language": "python",
+  "reviewMode": "general"
+}
+```
+
+## Verification
+
+Use `npm run setup` once, then run `npm run check` from the repository root. The backend suite uses Supertest and Jest. The frontend suite uses Vitest and React server rendering. The built app is served from Express for browser testing.
+
+To run browser checks locally, install Google Chrome and run these commands in an isolated development checkout. The test starts a local server on port 3517 and creates a sample history entry.
+
+```sh
+npm run build
+npm install --no-save --package-lock=false playwright-core@1.56.1
+npm run test:browser
+```
+
+The smoke test exercises the actual production bundle, including the clipboard, source restoration, examples, a local review, export menu, history and the model picker. It checks horizontal overflow at 360, 768, 1024 and 1440 pixels. Live provider responses and external repository availability depend on credentials, network access and service limits.

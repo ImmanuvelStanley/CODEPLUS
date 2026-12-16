@@ -31,6 +31,7 @@ export function useWorkspace() {
   }, [notice]);
 
   useEffect(() => {
+    if (source !== initial) return;
     const id = new URLSearchParams(window.location.search).get('review');
     if (!id) return;
     let current = true;
@@ -44,7 +45,7 @@ export function useWorkspace() {
       notify('Shared review opened');
     }).catch(() => { if (current) notify('This review link is unavailable.'); });
     return () => { current = false; };
-  }, [restoreReview]);
+  }, [restoreReview, source]);
 
   const cancel = useCallback(() => {
     cancelStream();

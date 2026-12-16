@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { autoDetectLanguage } from '../utils/languageDetector';
 import { extractLineNumber } from '../utils/codemirrorDiagnostics';
 
@@ -22,7 +22,7 @@ globalThis.CustomEvent = class CustomEvent {
   }
 };
 
-import { getSavedAiSettings, saveAiSettings, getAiHeaders } from '../api/client';
+import { getSavedAiSettings, saveAiSettings, getAiHeaders, fetchHistoryApi } from '../api/client';
 import { BRAND_CATALOG } from '../features/models/catalog';
 
 describe('Codeplus 3.0 — Frontend Intelligence Test Suite', () => {
@@ -178,16 +178,21 @@ public class UserService {
       expect(stored1[0].summary).not.toBe(stored2[0].summary);
     });
 
-    it('should have clientIp passed to ReviewHistory in App.jsx', async () => {
-      const fs = await import('fs');
-      const path = await import('path');
-      const appJsxPath = path.resolve(process.cwd(), 'src/App.jsx');
-      const content = fs.readFileSync(appJsxPath, 'utf-8');
-
-      expect(content).toMatch(/clientIp/);
-      expect(content).toMatch(/<ReviewHistory[^>]*clientIp=\{clientIp\}/);
+    it('requests history for the selected client without sending a provider key', async () => {
+      saveAiSettings({ provider: 'groq', model: 'demo', apiKey: 'temporary' });
+      const entries = [{ id: 12, summary: 'Earlier review' }];
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true, json: async () => ({ data: entries }),
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      try {
+        expect(await fetchHistoryApi('192.168.1.50')).toEqual(entries);
+        expect(fetchMock).toHaveBeenCalledWith('/ai/history', {
+          headers: { 'x-client-ip': '192.168.1.50' },
+        });
+      } finally {
+        vi.unstubAllGlobals();
+      }
     });
   });
 });
-
-

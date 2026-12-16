@@ -50,6 +50,7 @@ try {
   await page.getByText(/Download Markdown Report/).waitFor();
   await button('Close results').click();
   await button('Review history').click();
+  await page.locator('.history-card').first().waitFor();
   await page.getByTitle('Close history drawer').click();
   await button('Compare models').click();
   await page.locator('.modal-overlay').waitFor();
