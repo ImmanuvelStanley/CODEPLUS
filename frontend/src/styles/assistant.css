@@ -1,0 +1,106 @@
+.nova-avatar {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+}
+
+.nova-avatar__core {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #a78bfa 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  z-index: 2;
+  box-shadow:
+    0 4px 14px rgba(99, 102, 241, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  animation: none;
+}
+
+.nova-avatar__pulse {
+  position: absolute;
+  inset: -3px;
+  border-radius: 13px;
+  background: linear-gradient(135deg, #6366f1, #a78bfa, #6366f1);
+  background-size: 200% 200%;
+  animation: novaPulse 2.5s ease-in-out infinite;
+  opacity: 0.5;
+  z-index: 1;
+}
+
+.nova-avatar__orbit {
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  border: 1.5px dashed rgba(99, 102, 241, 0.3);
+  animation: novaOrbit 8s linear infinite;
+  z-index: 0;
+}
+
+.nova-avatar__orbit::before {
+  content: '';
+  position: absolute;
+  top: -3px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #818cf8;
+  box-shadow: 0 0 8px rgba(129, 140, 248, 0.8);
+}
+
+@keyframes novaFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+
+@keyframes novaPulse {
+  0%, 100% {
+    background-position: 0% 50%;
+    opacity: 0.4;
+    transform: scale(1);
+  }
+  50% {
+    background-position: 100% 50%;
+    opacity: 0.7;
+    transform: scale(1.05);
+  }
+}
+
+@keyframes novaOrbit {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.nova-brand-text {
+  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 35%, #6366f1 65%, #8b5cf6 100%);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  animation: novaGradientShift 4s ease-in-out infinite;
+}
+
+@keyframes novaGradientShift {
+  0%, 100% { background-position: 0% center; }
+  50% { background-position: 100% center; }
+}
+
+@keyframes novaChatSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

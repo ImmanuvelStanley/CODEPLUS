@@ -1,3 +1,6 @@
+import { getAiHeaders, getSavedAiSettings } from './settings';
+export { getAiHeaders, getSavedAiSettings, saveAiSettings } from './settings';
+
 /**
  * Dynamic API Base URL resolution:
  * 1. If VITE_API_URL is set, use it.
@@ -31,6 +34,7 @@ async function resilientFetch(endpoint, options = {}) {
       return primaryRes;
     }
   } catch (proxyErr) {
+    if (options.signal?.aborted) throw proxyErr;
     // If running in browser and relative fetch failed (e.g. mobile WebKit proxy issue)
     if (typeof window !== 'undefined') {
       const directUrl = `${getDirectBackendBase()}${endpoint}`;
@@ -56,41 +60,6 @@ async function resilientFetch(endpoint, options = {}) {
   }
 
   return primaryRes;
-}
-
-/**
- * AI Provider & BYOK (Bring Your Own Key) Settings Management
- */
-export function getSavedAiSettings() {
-  try {
-    const raw = localStorage.getItem('codeplus_ai_settings');
-    if (raw) return JSON.parse(raw);
-  } catch {}
-  return {
-    provider: 'groq',
-    model: 'openai/gpt-oss-120b',
-    apiKey: '',
-  };
-}
-
-export function saveAiSettings(settings) {
-  try {
-    localStorage.setItem('codeplus_ai_settings', JSON.stringify(settings));
-    window.dispatchEvent(new CustomEvent('codeplus:ai-settings-changed', { detail: settings }));
-  } catch {}
-}
-
-export function getAiHeaders() {
-  const settings = getSavedAiSettings();
-  const headers = {};
-  if (settings.provider) headers['x-ai-provider'] = settings.provider;
-  if (settings.model) headers['x-ai-model'] = settings.model;
-  if (settings.apiKey) headers['x-custom-api-key'] = settings.apiKey;
-  try {
-    const cachedIp = localStorage.getItem('codeplus_device_ip');
-    if (cachedIp) headers['x-client-ip'] = cachedIp;
-  } catch {}
-  return headers;
 }
 
 /**
@@ -454,9 +423,14 @@ export async function fetchSharedReviewApi(id) {
 /**
  * Execute multi-model comparative review and consensus analysis.
  */
-export async function compareReviewsApi({ code, language, reviewMode, models, customKeys }) {
+export async function compareReviewsApi({ code, language, reviewMode, models, customKeys, signal }) {
+  const { provider, apiKey } = getSavedAiSettings();
+  if (apiKey && models?.some(item => item.provider === provider)) {
+    customKeys = { ...customKeys, [provider]: apiKey };
+  }
   const headers = { 'Content-Type': 'application/json' };
   const res = await resilientFetch('/ai/compare-reviews', {
+    signal,
     method: 'POST',
     headers,
     body: JSON.stringify({ code, language, reviewMode, models, customKeys }),
@@ -498,7 +472,7 @@ export async function getClientInfoApi() {
  */
 export async function fetchHistoryApi(clientIp) {
   try {
-    const headers = { ...getAiHeaders() };
+    const headers = {};
     if (clientIp) headers['x-client-ip'] = clientIp;
     const res = await resilientFetch('/ai/history', { headers });
     if (res && res.ok) {
@@ -518,7 +492,6 @@ export async function saveHistoryItemApi(entry, clientIp) {
   try {
     const headers = {
       'Content-Type': 'application/json',
-      ...getAiHeaders(),
     };
     if (clientIp) headers['x-client-ip'] = clientIp;
     const res = await resilientFetch('/ai/history', {
@@ -541,7 +514,7 @@ export async function saveHistoryItemApi(entry, clientIp) {
  */
 export async function deleteHistoryItemApi(id, clientIp) {
   try {
-    const headers = { ...getAiHeaders() };
+    const headers = {};
     if (clientIp) headers['x-client-ip'] = clientIp;
     await resilientFetch(`/ai/history/${id}`, {
       method: 'DELETE',
@@ -557,7 +530,7 @@ export async function deleteHistoryItemApi(id, clientIp) {
  */
 export async function clearHistoryApi(clientIp) {
   try {
-    const headers = { ...getAiHeaders() };
+    const headers = {};
     if (clientIp) headers['x-client-ip'] = clientIp;
     await resilientFetch('/ai/history', {
       method: 'DELETE',

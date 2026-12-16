@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import {
-  fetchReview,
+  getSavedAiSettings,
   streamReview,
   getClientInfoApi,
   fetchHistoryApi,
@@ -52,7 +52,7 @@ function saveHistory(clientIp, history) {
  * - Streaming tokens
  * - Review result
  * - Mode switching with in-memory caching
- * - Review history strictly isolated by client device IP
+ * - Review history grouped by client IP
  */
 export function useCodeReview() {
   const [clientIp, setClientIp] = useState(() => {
@@ -71,11 +71,6 @@ export function useCodeReview() {
   const [history, setHistory] = useState(() => loadHistory(clientIp));
   const abortRef = useRef(null);
   const modeResultsCache = useRef(new Map());
-
-  // Helper to construct cache key
-  const getModeCacheKey = (code, language, mode) => {
-    return `${(language || 'code').toLowerCase()}:${(mode || 'general').toLowerCase()}:${(code || '').trim()}`;
-  };
 
   // Detect client device IP on mount and synchronize server-persisted history
   useEffect(() => {
@@ -112,167 +107,64 @@ export function useCodeReview() {
     }
   }, [history, clientIp]);
 
-  /**
-   * Background prefetching disabled to prevent 429 rate-limit contention on AI providers.
-   */
-  const prefetchOtherModes = useCallback((_code, _language, _currentMode) => {
-    // Intentionally no-op to preserve 100% token bandwidth for the primary review request
+  const cancelStream = useCallback(() => {
+    abortRef.current?.();
+    abortRef.current = null;
+    setIsLoading(false);
+    setIsStreaming(false);
+    setStreamedText('');
   }, []);
 
-  /**
-   * Submit code for review (non-streaming).
-   */
-  const submitReview = useCallback(async (code, language, reviewMode) => {
-    const cacheKey = getModeCacheKey(code, language, reviewMode);
-    
-    // Check if result is already in memory
-    if (modeResultsCache.current.has(cacheKey)) {
-      setResult(modeResultsCache.current.get(cacheKey));
-      setError(null);
-      setIsLoading(false);
-      setIsStreaming(false);
-      setStreamedText('');
-      return;
-    }
+  useEffect(() => () => abortRef.current?.(), []);
 
-    setIsLoading(true);
-    setError(null);
-    setResult(null);
-    setStreamedText('');
-
-    try {
-      const data = await fetchReview(code, language, reviewMode);
-      setResult(data);
-      modeResultsCache.current.set(cacheKey, data);
-      prefetchOtherModes(code, language, reviewMode);
-
-      // Add to device IP-isolated history
-      const entry = {
-        id: Date.now(),
-        code: code,
-        fullCode: code,
-        language,
-        reviewMode,
-        summary: data?.summary || '',
-        score: data?.metrics?.healthScore || data?.qualityScore?.overall || data?.documentationScore?.overall || null,
-        issuesCount: (data?.issues?.length || 0) + (data?.vulnerabilities?.length || 0),
-        result: data,
-        timestamp: new Date().toISOString(),
-        deviceIp: clientIp || '127.0.0.1',
-      };
-      setHistory((prev) => [entry, ...prev].slice(0, MAX_HISTORY));
-      saveHistoryItemApi(entry, clientIp);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [prefetchOtherModes, clientIp]);
-
-  /**
-   * Submit code for streaming review (SSE).
-   */
   const submitStreamingReview = useCallback((code, language, reviewMode) => {
-    const cacheKey = getModeCacheKey(code, language, reviewMode);
-
-    // If already cached in memory, switch immediately
-    if (modeResultsCache.current.has(cacheKey)) {
-      if (abortRef.current) {
-        abortRef.current();
-        abortRef.current = null;
-      }
-      setResult(modeResultsCache.current.get(cacheKey));
-      setError(null);
-      setIsLoading(false);
-      setIsStreaming(false);
-      setStreamedText('');
+    cancelStream();
+    const { provider, model } = getSavedAiSettings();
+    const key = JSON.stringify([provider, model, language, reviewMode, code]);
+    setError(null);
+    if (modeResultsCache.current.has(key)) {
+      setResult(modeResultsCache.current.get(key));
       return;
     }
-
-    // Cancel any in-flight stream
-    if (abortRef.current) abortRef.current();
-
+    setResult(null);
     setIsLoading(true);
     setIsStreaming(true);
-    setError(null);
-    setResult(null);
-    setStreamedText('');
-
+    let current = true;
     const abort = streamReview(code, language, reviewMode, {
-      onToken: (token) => {
-        setStreamedText((prev) => prev + token);
+      onToken(token) {
+        if (current) setStreamedText(prev => prev + token);
       },
-      onDone: (data) => {
+      onDone(data) {
+        if (!current) return;
         setResult(data);
-        modeResultsCache.current.set(cacheKey, data);
+        const cache = modeResultsCache.current;
+        if (cache.size >= MAX_HISTORY) cache.delete(cache.keys().next().value);
+        cache.set(key, data);
         setIsLoading(false);
         setIsStreaming(false);
-        prefetchOtherModes(code, language, reviewMode);
-
         const entry = {
-          id: Date.now(),
-          code: code,
-          fullCode: code,
-          language,
-          reviewMode,
+          id: Date.now(), code, fullCode: code, language, reviewMode, result: data,
           summary: data?.summary || '',
-          score: data?.metrics?.healthScore || data?.qualityScore?.overall || data?.documentationScore?.overall || null,
+          score: data?.metrics?.healthScore ?? data?.qualityScore?.overall ?? data?.documentationScore?.overall ?? null,
           issuesCount: (data?.issues?.length || 0) + (data?.vulnerabilities?.length || 0),
-          result: data,
           timestamp: new Date().toISOString(),
           deviceIp: clientIp || '127.0.0.1',
         };
-        setHistory((prev) => [entry, ...prev].slice(0, MAX_HISTORY));
+        setHistory(prev => [entry, ...prev].slice(0, MAX_HISTORY));
         saveHistoryItemApi(entry, clientIp);
       },
-      onError: (err) => {
+      onError(err) {
+        if (!current) return;
         setError(err.message);
         setIsLoading(false);
         setIsStreaming(false);
       },
     });
-
-    abortRef.current = abort;
-  }, [prefetchOtherModes, clientIp]);
-
-  /**
-   * Switch mode dynamically: displays cached review instantly if available,
-   * or triggers automated review for the new mode.
-   */
-  const switchReviewMode = useCallback((newMode, code, language, useStreaming = true) => {
-    if (!code || !code.trim()) return;
-
-    const cacheKey = getModeCacheKey(code, language, newMode);
-    if (modeResultsCache.current.has(cacheKey)) {
-      if (abortRef.current) {
-        abortRef.current();
-        abortRef.current = null;
-      }
-      setResult(modeResultsCache.current.get(cacheKey));
-      setError(null);
-      setIsLoading(false);
-      setIsStreaming(false);
-      setStreamedText('');
-    } else {
-      if (useStreaming) {
-        submitStreamingReview(code, language, newMode);
-      } else {
-        submitReview(code, language, newMode);
-      }
-    }
-  }, [submitStreamingReview, submitReview]);
-
-  /**
-   * Cancel any in-progress streaming request.
-   */
-  const cancelStream = useCallback(() => {
-    if (abortRef.current) {
-      abortRef.current();
-      abortRef.current = null;
-    }
-    setIsLoading(false);
-    setIsStreaming(false);
-  }, []);
+    abortRef.current = () => {
+      current = false;
+      abort();
+    };
+  }, [cancelStream, clientIp]);
 
   /**
    * Clear current review results.
@@ -287,6 +179,7 @@ export function useCodeReview() {
    * Clear all history isolated for this device IP only.
    */
   const clearHistory = useCallback(() => {
+    modeResultsCache.current.clear();
     setHistory([]);
     try {
       localStorage.removeItem(getStorageKey(clientIp));
@@ -323,9 +216,8 @@ export function useCodeReview() {
     error,
     history,
     clientIp,
-    submitReview,
     submitStreamingReview,
-    switchReviewMode,
+    resetCache: () => modeResultsCache.current.clear(),
     cancelStream,
     clearResult,
     clearHistory,

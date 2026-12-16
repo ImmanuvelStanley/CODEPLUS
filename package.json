@@ -11,7 +11,13 @@
     "dev:backend": "npm run dev --prefix backend",
     "start": "npm run start --prefix backend",
     "codeplus": "node ./cli.js",
-    "build": "cd frontend && npm install && npm run build"
+    "build": "npm run build --prefix frontend",
+    "setup": "npm ci && npm ci --prefix backend && npm ci --prefix frontend",
+    "test:backend": "npm test --prefix backend -- --runInBand",
+    "test:frontend": "npm test --prefix frontend -- --run",
+    "test": "npm run test:backend && npm run test:frontend",
+    "check": "npm test && npm run build",
+    "test:browser": "node scripts/browser-smoke.mjs"
   },
   "dependencies": {
     "cors": "^2.8.5",
@@ -23,5 +29,8 @@
   },
   "devDependencies": {
     "concurrently": "^10.0.5"
+  },
+  "engines": {
+    "node": ">=22.12.0"
   }
 }

@@ -1,0 +1,55 @@
+body:has(dialog[open], .history-drawer, .modal-backdrop, .modal-overlay) { overflow: hidden; }
+.cp-dialog, .modal-card--share {
+  width: min(460px, 92vw);
+  max-height: 90dvh;
+  border: 0;
+  border-radius: 17px;
+  padding: 0;
+  background: white;
+  color: var(--text-primary);
+  box-shadow: 0 24px 84px #0d092b32;
+}
+.cp-dialog::backdrop, .modal-backdrop { background: #13162b80; backdrop-filter: blur(4px); }
+.dialog-content { padding: 20px 24px 24px; }
+.dialog-heading, .modal-card__header, .modal-card__footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.dialog-heading { margin-bottom: 16px; }
+.dialog-heading button { margin-right: -8px; }
+.model-form, .example-list { display: grid; gap: 12px; }
+.model-form select, .model-form input { margin-top: 6px; }
+.model-form p, .modal-card__subtitle { font-size: 13px; font-weight: 400; color: #60667b; }
+.example-list button, .github-import-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font-size: 12px;
+  color: #697085;
+}
+.example-list button:hover { border-color: #aa9ffa; background: var(--accent-light); }
+.example-list button span { text-align: left; color: var(--text-primary); font-size: 14px; font-weight: 600; margin-right: auto; }
+.github-import-group { padding: 5px 5px 5px 11px; }
+.github-import-group:focus-within { border-color: var(--accent-primary); }
+.github-import-group__icon, .github-import-btn, .modal-close-btn { display: grid; place-items: center; }
+.github-import__input { flex: 1; min-width: 0; outline: 0; border: 0; color: var(--text-primary); font-size: 14px; }
+.github-import-btn, .modal-close-btn { width: 36px; height: 36px; border-radius: 7px; flex: none; }
+.github-import-btn { background: var(--accent-primary); color: white; }
+.modal-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; }
+.modal-card--share { padding: 20px; overflow: auto; }
+.modal-card__header { margin-bottom: 12px; }
+.modal-card__footer { margin-top: 12px; justify-content: flex-end; }
+.key-input-wrap { display: flex; gap: 8px; }
+.settings-input { min-width: 0; width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+@media (max-width: 600px) {
+  .modal-overlay { padding: 8px !important; }
+  .modal-overlay .modal-card { max-height: 94dvh !important; }
+  .modal-overlay .modal-card > div { padding: 14px !important; }
+  .modal-overlay .modal-card > div:last-child { flex-wrap: wrap; }
+  .dialog-content { padding: 14px; }
+}

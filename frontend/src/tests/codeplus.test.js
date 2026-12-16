@@ -23,7 +23,7 @@ globalThis.CustomEvent = class CustomEvent {
 };
 
 import { getSavedAiSettings, saveAiSettings, getAiHeaders } from '../api/client';
-import { BRAND_CATALOG } from '../components/ModelSelector';
+import { BRAND_CATALOG } from '../features/models/catalog';
 
 describe('Codeplus 3.0 — Frontend Intelligence Test Suite', () => {
   describe('Language Auto-Detection Engine', () => {
@@ -140,17 +140,15 @@ public class UserService {
   });
 });
 
-  describe('Component Runtime Variable Integrity', () => {
-    it('should have copiedInput state hook declared in App.jsx', async () => {
-      const fs = await import('fs');
-      const path = await import('path');
-      const appJsxPath = path.resolve(process.cwd(), 'src/App.jsx');
-      const content = fs.readFileSync(appJsxPath, 'utf-8');
-
-      // Verify copiedInput state hook is declared
-      expect(content).toMatch(/const\s+\[copiedInput,\s*setCopiedInput\]\s*=\s*useState\(false\)/);
-      // Verify safe clipboard execution
-      expect(content).toContain('handleCopyInputCode');
+  describe('Provider preferences', () => {
+    it('keeps the key out of persistent browser storage', () => {
+      saveAiSettings({ provider: 'groq', model: 'demo', apiKey: 'temporary' });
+      expect(JSON.parse(storage.get('codeplus_ai_settings'))).toEqual({
+        provider: 'groq', model: 'demo',
+      });
+      expect(getAiHeaders()['x-custom-api-key']).toBe('temporary');
+      saveAiSettings({ provider: 'claude', model: 'demo' });
+      expect(getAiHeaders()['x-custom-api-key']).toBeUndefined();
     });
   });
 
@@ -158,7 +156,7 @@ public class UserService {
     it('should include x-client-ip header in getAiHeaders when device IP is known', () => {
       localStorage.setItem('codeplus_device_ip', '192.168.0.104');
       const headers = getAiHeaders();
-      expect(headers['x-client-ip']).toBe('192.0.0.1'.slice(0, 3) ? '192.168.0.104' : '');
+      expect(headers['x-client-ip']).toBe('192.168.0.104');
     });
 
     it('should strictly isolate localStorage keys between different device IPs', () => {

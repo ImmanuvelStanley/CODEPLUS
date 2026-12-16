@@ -3,17 +3,10 @@ const config = require('./src/config');
 
 const port = Number(config.port) || 3000;
 const host = process.env.HOST || '0.0.0.0';
-const frontendUrl = String(config.frontendUrl || 'http://localhost:5173');
 
 const server = app.listen(port, host, () => {
-  console.log(`
-  ╔═══════════════════════════════════════════════╗
-  ║   🚀  AI Code Reviewer — Backend v2.0.0      ║
-  ║   📡  Server running on port ${String(port).padEnd(15)}  ║
-  ║   🌐  CORS origin: ${frontendUrl.padEnd(24)}║
-  ║   🔑  Groq API Key: ${config.groqApiKey ? 'Configured ✅' : 'MISSING ❌   '}       ║
-  ╚═══════════════════════════════════════════════╝
-  `);
+  console.log(`CodePlus API listening on ${host}:${port}`);
+  console.log(`Groq configuration: ${config.groqApiKey ? 'available' : 'no server key'}`);
 });
 
 server.on('error', (err) => {

@@ -10,7 +10,7 @@ globalThis.localStorage = {
   clear: () => {},
 };
 
-import ReviewPanel from '../components/ReviewPanel';
+import ReviewPanel from '../features/reviews/ReviewPanel';
 
 describe('ReviewPanel & CODEPLUS NOVA Rendering', () => {
   const mockResult = {

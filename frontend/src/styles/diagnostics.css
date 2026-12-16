@@ -1,0 +1,125 @@
+.editor-diagnostics-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  background: rgba(15, 23, 42, 0.7);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  flex-wrap: wrap;
+  animation: fadeIn 0.2s ease-in;
+}
+
+.editor-diagnostics-bar__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+
+.editor-diagnostics-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.diag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: all 0.15s ease;
+  background: rgba(30, 41, 59, 0.6);
+  color: #e2e8f0;
+}
+
+.diag-chip:hover {
+  transform: translateY(-1px);
+}
+
+.diag-chip__line {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.diag-chip--critical, .diag-chip--high {
+  background: rgba(220, 38, 38, 0.15);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: #fca5a5;
+}
+
+.diag-chip--critical:hover, .diag-chip--high:hover {
+  background: rgba(220, 38, 38, 0.25);
+  border-color: #ef4444;
+}
+
+.diag-chip--medium {
+  background: rgba(217, 119, 6, 0.15);
+  border-color: rgba(245, 158, 11, 0.35);
+  color: #fde047;
+}
+
+.diag-chip--medium:hover {
+  background: rgba(217, 119, 6, 0.25);
+  border-color: #f59e0b;
+}
+
+.diag-chip--low, .diag-chip--info {
+  background: rgba(37, 99, 235, 0.15);
+  border-color: rgba(59, 130, 246, 0.35);
+  color: #93c5fd;
+}
+
+.diag-chip-more {
+  font-size: 0.7rem;
+  color: #94a3b8;
+  font-weight: 600;
+  padding: 2px 6px;
+}
+
+.cm-diagnostic-squiggly {
+  text-decoration: underline wavy;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1.5px;
+}
+
+.cm-diagnostic--critical, .cm-diagnostic--high {
+  text-decoration-color: #ef4444 !important;
+  background-color: rgba(239, 68, 68, 0.08);
+}
+
+.cm-diagnostic--medium {
+  text-decoration-color: #f59e0b !important;
+  background-color: rgba(245, 158, 11, 0.08);
+}
+
+.cm-diagnostic--low, .cm-diagnostic--info {
+  text-decoration-color: #3b82f6 !important;
+  background-color: rgba(59, 130, 246, 0.08);
+}
+
+.cm-diagnostic-line--critical, .cm-diagnostic-line--high {
+  background-color: rgba(239, 68, 68, 0.05);
+  border-left: 3px solid #ef4444 !important;
+}
+
+.cm-diagnostic-line--medium {
+  background-color: rgba(245, 158, 11, 0.05);
+  border-left: 3px solid #f59e0b !important;
+}
+
+.cm-diagnostic-line--low, .cm-diagnostic-line--info {
+  background-color: rgba(59, 130, 246, 0.04);
+  border-left: 3px solid #3b82f6 !important;
+}

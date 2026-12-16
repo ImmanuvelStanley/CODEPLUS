@@ -1,0 +1,32 @@
+name: CodePlus checks
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
+            backend/package-lock.json
+      - run: npm run setup
+      - run: npm run check
+      - name: Exercise the CLI and local review fallback
+        run: |
+          node cli.js review backend/server.js --format json --output .codeplus-reports/cli.json
+          node -e "require('node:assert').equal(require('./.codeplus-reports/cli.json').source, 'local')"
+      - name: Exercise the production UI in Chrome
+        run: |
+          npm install --no-save --package-lock=false playwright-core@1.56.1
+          npm run test:browser
