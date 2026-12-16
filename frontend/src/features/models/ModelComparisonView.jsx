@@ -66,7 +66,7 @@ export default function ModelComparisonView({
       setTimeout(() => setAdoptedModel(null), 3000);
       const editorEl = document.querySelector('.editor-section');
       if (editorEl) {
-        editorEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        editorEl.scrollIntoView({ block: 'start' });
       }
     }
   };
@@ -83,7 +83,7 @@ export default function ModelComparisonView({
       setTimeout(() => {
         const el = outputSectionRef.current || document.getElementById('model-output-arena');
         if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          el.scrollIntoView({ block: 'start' });
         }
       }, 50);
     }

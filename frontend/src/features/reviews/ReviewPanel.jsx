@@ -90,8 +90,11 @@ export default function ReviewPanel({
   if (isLoading || isComparing) {
     return (
       <div className="review-progress" role="status">
-        <span className="btn__spinner" />
-        {isComparing ? 'Comparing selected models…' : 'Reviewing your code…'}
+        <span className="analysis-wave" aria-hidden="true"><i /><i /><i /><i /><i /></span>
+        <div>
+          <strong>{isComparing ? 'Comparing selected models…' : 'Reviewing your code…'}</strong>
+          <p>{isComparing ? 'Gathering responses for a side-by-side comparison.' : 'Checking your submission against the selected focus.'}</p>
+        </div>
       </div>
     );
   }
@@ -348,12 +351,12 @@ export default function ReviewPanel({
       key="issues"
       title={
         reviewMode === 'security'
-          ? 'Security Vulnerabilities & Flaws'
+          ? 'Security findings'
           : reviewMode === 'performance'
-          ? 'Performance Bottlenecks & Optimization Issues'
+          ? 'Performance findings'
           : reviewMode === 'clean-code'
-          ? 'Architecture & Code Smells'
-          : 'Issues & Actionable Fixes'
+          ? 'Code structure'
+          : 'Issues and fixes'
       }
       icon={<AlertTriangle size={16} />}
       badge={issueCount}
@@ -370,12 +373,12 @@ export default function ReviewPanel({
       key="refactor"
       title={
         reviewMode === 'security'
-          ? 'Secure Refactored Code (Zero Vulnerability)'
+          ? 'Suggested security changes'
           : reviewMode === 'performance'
-          ? 'Optimized Refactored Code (High Speed)'
+          ? 'Suggested performance improvements'
           : reviewMode === 'clean-code'
-          ? 'Refactored Clean Code (SOLID & Clean Architecture)'
-          : 'Refactored Code (Zero Error / Compilable)'
+          ? 'Suggested cleanup'
+          : 'Suggested changes'
       }
       icon={<Code2 size={16} />}
       defaultOpen
@@ -408,7 +411,7 @@ export default function ReviewPanel({
   const resourcesSection = resourceCount > 0 && (
     <CollapsibleSection
       key="resources"
-      title="Recommended Documentation & References"
+      title="Further reading"
       icon={<BookOpen size={16} />}
       badge={resourceCount}
       defaultOpen={reviewMode === 'documentation'}
@@ -443,20 +446,20 @@ export default function ReviewPanel({
       <QualityScoreCard metrics={result.metrics} detectedLanguage={result.detectedLanguage} reviewMode={reviewMode} />
 
       {/* Summary & Quick Action Bar */}
-      <div className="review-summary cascade-item cascade-item-3" style={{ position: 'relative' }}>
+      <div className="review-summary" style={{ position: 'relative' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 8 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             {result.detectedLanguage && (
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '3px 10px', borderRadius: 999, background: '#ffffff', border: '1px solid var(--accent-primary)', color: 'var(--accent-primary)', fontSize: '0.76rem', fontWeight: 700 }}>
-                <span>Code Type:</span>
+                
                 <span>{result.detectedLanguage}</span>
               </div>
             )}
 
             {reviewMode && (
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '3px 10px', borderRadius: 999, background: 'var(--bg-tertiary)', border: '1px solid var(--border-subtle)', color: 'var(--text-secondary)', fontSize: '0.76rem', fontWeight: 700 }}>
-                <span>Mode:</span>
-                <span style={{ textTransform: 'capitalize' }}>{reviewMode.replace('-', ' ')}</span>
+                
+                <span style={{ textTransform: 'capitalize' }}>{reviewMode.replaceAll('-', ' ')}</span>
               </div>
             )}
 
@@ -503,9 +506,9 @@ export default function ReviewPanel({
       {/* CODEPLUS NOVA — Interactive AI Code Intelligence Engine */}
       <CollapsibleSection
         key="nova-chat"
-        title="CODEPLUS NOVA — Interactive AI Code Assistant"
+        title="CODEPLUS NOVA"
         icon={<Sparkles size={16} />}
-        badge="Adaptive AI"
+        badge="Ask about this review"
         defaultOpen={true}
       >
         <AssistantChat

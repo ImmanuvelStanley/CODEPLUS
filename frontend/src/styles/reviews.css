@@ -532,35 +532,6 @@ button.collapsible__header:hover,
   display: none;
 }
 
-.cascade-item {
-  opacity: 0;
-  transform: translateY(14px);
-  animation: cascadeIn 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.cascade-item-1 { animation-delay: 0.05s; }
-.cascade-item-2 { animation-delay: 0.15s; }
-.cascade-item-3 { animation-delay: 0.25s; }
-.cascade-item-4 { animation-delay: 0.35s; }
-.cascade-item-5 { animation-delay: 0.45s; }
-
-@keyframes cascadeIn {
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.score-badge-pop {
-  animation: scoreBadgePop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
-}
-
-@keyframes scoreBadgePop {
-  0% { transform: scale(0.6); opacity: 0; }
-  70% { transform: scale(1.1); opacity: 1; }
-  100% { transform: scale(1); opacity: 1; }
-}
-
 .review-panel { overflow-wrap: anywhere; }
 .review-panel > *, .review-panel pre, .review-panel .collapsible__inner { min-width: 0; max-width: 100%; }
 .review-panel pre { overflow: auto; }
