@@ -29,7 +29,7 @@
 - **Expand editor** gives the code more room. Press **Esc** in the editor to collapse it.
 - **Compare models** lets you inspect responses side by side. **History** reopens earlier reviews.
 - **Export** offers Markdown, unified diffs, clipboard actions and a sharing dialog.
-- **Reduce motion** is the wave button in the top toolbar. CodePlus remembers the choice in your browser and respects your device’s reduced-motion preference.
+- CodePlus follows your device’s reduced-motion preference.
 
 The web app and command line use the same review service. When no provider is configured, the default review runs local rules. A **Local checks** label identifies that fallback. Treat scores and complexity estimates as suggestions and verify changes with tests.
 

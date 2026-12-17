@@ -28,16 +28,12 @@ try {
   await page.locator('.cm-content').waitFor();
   const art = page.locator('.art-cap');
   const animation = () => art.evaluate(node => getComputedStyle(node).animationName);
-  const motion = button('Reduce motion');
+  const toolbar = page.getByRole('navigation', { name: 'Workspace tools' });
+  assert.deepEqual(await toolbar.locator('button, a').evaluateAll(controls =>
+    controls.map(control => control.getAttribute('aria-label'))
+  ), ['Review history', 'Model settings']);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   assert.equal(await animation(), 'cp-fan');
-  await motion.click();
-  assert.equal(await animation(), 'none');
-  await page.reload();
-  await page.locator('.cm-content').waitFor();
-  assert.equal(await motion.getAttribute('aria-pressed'), 'true');
-  assert.equal(await animation(), 'none');
-  await motion.click();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   assert.equal(await animation(), 'none');
   await page.emulateMedia({ reducedMotion: 'no-preference' });

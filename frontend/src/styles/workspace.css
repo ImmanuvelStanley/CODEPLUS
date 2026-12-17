@@ -15,7 +15,6 @@
 }
 .wordmark { font-size: 22px; font-weight: 750; letter-spacing: -.055em; }
 .topbar nav { gap: 6px; }
-.topbar nav a { margin-left: 8px; border: 1px solid var(--line); width: 36px; min-height: 36px; }
 .workspace-heading { margin-block: clamp(26px, 4vh, 48px) 24px; }
 .workspace-heading h1 { font-size: clamp(28px, 2.7vw, 36px); letter-spacing: -.05em; }
 .workspace-heading p { margin-top: 6px; color: #60667b; font-size: 14px; }
@@ -190,7 +189,6 @@
 @media (max-width: 540px) {
   .topbar .shell { height: 60px; }
   .topbar nav { gap: 0; }
-  .topbar nav a { margin-left: 2px; border: 0; }
   .topbar .quiet-button span { display: none; }
   .workspace-heading { margin: 23px 0 16px; }
   .source-actions { width: 100%; gap: 8px; }

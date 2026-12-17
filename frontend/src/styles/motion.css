@@ -23,7 +23,7 @@
 @keyframes cp-reply { from { opacity: 0; translate: -6px 6px; } }
 
 @media (prefers-reduced-motion: no-preference) {
-  html:not([data-motion="reduced"]) { scroll-behavior: smooth; }
+  html { scroll-behavior: smooth; }
   .topbar .shell { animation: cp-in .32s ease-out; }
   .workspace-heading h1, .workspace-heading p, .source-actions > button,
   .setup-card, .data-note { animation: cp-rise .4s var(--ease-out) backwards; }
@@ -47,7 +47,7 @@
     animation: cp-caption .25s var(--ease-out);
   }
   .file-tab::after { transform-origin: left; animation: cp-trace .46s var(--ease-out); }
-  .copy-confirmed, .lang-option-check, .motion-toggle svg { animation: cp-check .33s var(--ease-out); }
+  .copy-confirmed, .lang-option-check { animation: cp-check .33s var(--ease-out); }
   .editor-pane[data-busy=true] .pane-heading::after, .review-progress::after {
     animation: cp-scan 1.65s ease-in-out infinite;
   }
@@ -111,25 +111,17 @@
   .workspace .nova-avatar__pulse, .workspace .nova-avatar__orbit, .workspace .nova-brand-text { animation-iteration-count: 1; }
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  html:not([data-motion="reduced"]) {
-    .workspace-intro:hover .art-cap { transform: translateY(-6px); }
-    .workspace-intro:hover .art-mid { transform: translateY(-2px); }
-    .wordmark:hover img { transform: rotate(-7deg) scale(1.05); }
-    .topbar button[aria-label="Review history"]:hover svg { transform: rotate(-34deg); }
-    .topbar button[aria-label="Model settings"]:hover svg { transform: rotate(12deg); }
-    .source-actions .cp-button:hover, .review-actions .cp-button:enabled:hover, .focus-option:hover { transform: translateY(-2px); }
-    .review-actions .primary:enabled:hover::after { animation: cp-scan .78s ease; }
-    .review-actions .primary:enabled:hover svg { transform: rotate(-13deg) scale(1.13); }
-    .back-to-editor:hover svg { transform: translateY(-3px); }
-    .example-list button:hover svg { transform: translateX(3px); }
-    .pane-actions button:enabled:hover svg { transform: scale(1.12); }
-  }
-}
-html[data-motion="reduced"] *, html[data-motion="reduced"] *::before, html[data-motion="reduced"] *::after,
-html[data-motion="reduced"] dialog::backdrop {
-  animation: none !important;
-  transition: none !important;
-  scroll-behavior: auto !important;
+  .workspace-intro:hover .art-cap { transform: translateY(-6px); }
+  .workspace-intro:hover .art-mid { transform: translateY(-2px); }
+  .wordmark:hover img { transform: rotate(-7deg) scale(1.05); }
+  .topbar button[aria-label="Review history"]:hover svg { transform: rotate(-34deg); }
+  .topbar button[aria-label="Model settings"]:hover svg { transform: rotate(12deg); }
+  .source-actions .cp-button:hover, .review-actions .cp-button:enabled:hover, .focus-option:hover { transform: translateY(-2px); }
+  .review-actions .primary:enabled:hover::after { animation: cp-scan .78s ease; }
+  .review-actions .primary:enabled:hover svg { transform: rotate(-13deg) scale(1.13); }
+  .back-to-editor:hover svg { transform: translateY(-3px); }
+  .example-list button:hover svg { transform: translateX(3px); }
+  .pane-actions button:enabled:hover svg { transform: scale(1.12); }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after, dialog::backdrop {
