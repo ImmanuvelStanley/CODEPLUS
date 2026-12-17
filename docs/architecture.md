@@ -1,5 +1,38 @@
 # Architecture and testing
 
+![CodePlus system architecture. The web workspace calls Express, while the CLI can also invoke the review engine directly.](codeplus-architecture.svg)
+
+[Open the full-size diagram](codeplus-architecture.svg)
+
+## Browser review flow
+
+When you select **Review code**, the workspace first checks its in-memory cache. On a miss, it requests a stream of server-sent events (SSE). The diagram follows a request that also misses the server cache.
+
+```mermaid
+sequenceDiagram
+    participant UI as React workspace
+    participant API as Express API
+    participant Engine as Review engine
+    participant Model as AI provider
+    UI->>API: POST /ai/stream-review
+    API->>Engine: Pass validated code, language and focus
+    alt A provider returns a usable review
+        Engine->>Model: Send the review prompt
+        Model-->>Engine: Stream generated text
+        Engine-->>UI: Stream tokens over the open HTTP response
+        Engine->>Engine: Parse the findings
+    else No provider returns a usable review
+        Engine->>Engine: Run local checks
+    end
+    Engine-->>UI: Send the final review and close the stream
+    UI->>UI: Display and cache the result
+    UI->>API: POST /ai/history
+```
+
+If the stream ends without a final result, the [API client](../frontend/src/api/client.js) can retry through `POST /ai/get-review` for a JSON response. The [CLI](../cli.js) uses that endpoint when given `--api-url`. Otherwise it calls `getCodeReview` in the CLI process.
+
+The workspace keeps a browser copy of review history. The server stores [history](../backend/src/services/history.services.js) and [shared reviews](../backend/src/services/storage.services.js) in separate JSON files. Sharing requires a separate request. See [storage limits](deployment.md#operational-limits) before relying on these files across deployments.
+
 ## From source to report
 
 The React entry point mounts [App.jsx](../frontend/src/App.jsx). The app composes the workspace and loads the result view, repository browser, history, settings and comparison tools on demand.

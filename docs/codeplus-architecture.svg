@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 688" width="1120" height="688" role="img" aria-labelledby="title desc" font-family="Arial, Helvetica, sans-serif">
+  <title id="title">CodePlus architecture</title>
+  <desc id="desc">The React workspace calls the Express API. The CLI uses the review engine directly or calls Express with --api-url. Express handles GitHub imports and review storage. The engine uses a configured model or falls back to local checks.</desc>
+  <defs>
+    <linearGradient id="tile" x2=".9" y2="1">
+      <stop stop-color="#a28cff"/><stop offset=".55" stop-color="#6844fa"/><stop offset="1" stop-color="#3920b5"/>
+    </linearGradient>
+    <linearGradient id="engine" x2="1" y2=".3">
+      <stop stop-color="#5632ce"/><stop offset="1" stop-color="#4325ae"/>
+    </linearGradient>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 9 5 0 10Z" fill="#6747cb"/>
+    </marker>
+  </defs>
+  <rect width="1120" height="688" rx="24" fill="#f6f6fe"/>
+  <g transform="translate(40 28)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <rect width="40" height="40" rx="12" fill="url(#tile)"/>
+    <path d="m16 11-9 9 9 9" stroke="#fff" stroke-width="3.6"/>
+    <path d="M20 20h12m-6-6v12" stroke="#baffef" stroke-width="3.6"/>
+  </g>
+  <text x="94" y="57" font-size="28" font-weight="700" fill="#201a40">Code<tspan fill="#5932d5">Plus</tspan></text>
+  <text x="235" y="56" font-size="24" fill="#585570">System architecture</text>
+  <g stroke="#6747cb" stroke-width="2.5" fill="none" marker-end="url(#arrow)">
+    <path d="M730 49h42"/>
+    <path d="M897 49h42" stroke-dasharray="6 5"/>
+  </g>
+  <g fill="#4e4969" font-size="18">
+    <text x="785" y="55">Calls</text>
+    <text x="952" y="55">Optional path</text>
+  </g>
+  <!-- Web and terminal clients -->
+  <g fill="white" stroke="#d9d8eb" stroke-width="1.5">
+    <rect x="40" y="99" width="460" height="116" rx="16"/>
+    <rect x="620" y="99" width="460" height="116" rx="16"/>
+  </g>
+  <g fill="#eeeaff">
+    <rect x="64" y="129" width="56" height="56" rx="14"/>
+    <rect x="644" y="129" width="56" height="56" rx="14"/>
+  </g>
+  <g fill="none" stroke="#5834cc" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="76" y="144" width="32" height="26" rx="4"/>
+    <path d="M76 152h32m-26-4h1m4 0h1m-1 10-4 3 4 3m10-6 4 3-4 3"/>
+    <path d="m659 146 11 11-11 11m14-1h13"/>
+  </g>
+  <g fill="#201a40" font-size="25" font-weight="700">
+    <text x="138" y="151">React workspace</text>
+    <text x="718" y="151">Node.js CLI</text>
+  </g>
+  <g fill="#534f6b" font-size="19">
+    <text x="138" y="181">CodeMirror editor and review UI</text>
+    <text x="718" y="181">File or standard input</text>
+  </g>
+  <!-- The CLI uses the HTTP API only when an API URL is supplied. -->
+  <g fill="none" stroke="#6747cb" stroke-width="2.5" marker-end="url(#arrow)">
+    <path d="M138 215V311"/>
+    <path d="M825 215V311"/>
+    <path d="M675 215V248Q675 264 659 264H461Q445 264 445 280V311" stroke-dasharray="7 5"/>
+    <path d="M500 382H617"/>
+  </g>
+  <g fill="#51417f" font-size="18" font-weight="600">
+    <text x="155" y="270">HTTP · SSE or JSON</text>
+    <text x="842" y="270">In process</text>
+    <text x="560" y="250" text-anchor="middle" font-family="monospace">--api-url</text>
+    <text x="560" y="368" text-anchor="middle">Review</text>
+  </g>
+  <!-- Server and shared review logic -->
+  <rect x="40" y="314" width="460" height="136" rx="16" fill="#fff" stroke="#b5a6ed" stroke-width="2"/>
+  <rect x="620" y="314" width="460" height="136" rx="16" fill="url(#engine)"/>
+  <g fill="none" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+    <g stroke="#5936cb">
+      <rect x="66" y="339" width="29" height="11" rx="3"/>
+      <rect x="66" y="355" width="29" height="11" rx="3"/>
+      <path d="M72 344.5h2m-2 16h2"/>
+    </g>
+    <g stroke="#baffef">
+      <path d="m660 336 17 9-17 9-17-9zM643 352l17 9 17-9m-34 7 17 9 17-9"/>
+    </g>
+  </g>
+  <g font-size="25" font-weight="700">
+    <text x="109" y="361" fill="#201a40">Express API</text>
+    <text x="691" y="361" fill="#fff">Review engine</text>
+  </g>
+  <g font-size="19">
+    <text x="65" y="396" fill="#534f6b">Routes requests and validates reviews.</text>
+    <text x="65" y="424" fill="#534f6b">Streams results or returns JSON.</text>
+    <text x="645" y="396" fill="#f4f0ff">Checks the cache and builds prompts.</text>
+    <text x="645" y="424" fill="#f4f0ff">Parses model output into findings.</text>
+  </g>
+  <!-- Separate API features and review backends -->
+  <g fill="none" stroke="#6747cb" stroke-width="2.5" marker-end="url(#arrow)">
+    <path d="M150 450V520"/>
+    <path d="M390 450V520"/>
+    <path d="M730 450V520"/>
+    <path d="M970 450V520" stroke-dasharray="7 5"/>
+  </g>
+  <g fill="#51417f" font-size="17" font-weight="600">
+    <text x="163" y="492">Import</text>
+    <text x="403" y="492">Read / write</text>
+    <text x="743" y="492">Model call</text>
+    <text x="983" y="492">Fallback</text>
+  </g>
+  <g fill="#fff" stroke="#d9d8eb" stroke-width="1.5">
+    <rect x="40" y="523" width="220" height="129" rx="16"/>
+    <rect x="280" y="523" width="220" height="129" rx="16"/>
+    <rect x="620" y="523" width="220" height="129" rx="16"/>
+    <rect x="860" y="523" width="220" height="129" rx="16" fill="#e6faf3" stroke="#a1daca"/>
+  </g>
+  <g font-size="22" font-weight="700" text-anchor="middle" fill="#201a40">
+    <text x="150" y="562">GitHub</text>
+    <text x="390" y="562">JSON files</text>
+    <text x="730" y="562">AI providers</text>
+    <text x="970" y="562" fill="#0d634e">Local checks</text>
+  </g>
+  <g font-size="18" text-anchor="middle" fill="#534f6b">
+    <text x="150" y="594">Public files and</text><text x="150" y="620">repositories</text>
+    <text x="390" y="594">History and</text><text x="390" y="620">shared reviews</text>
+    <text x="730" y="594">Groq, Claude, OpenAI,</text><text x="730" y="620">Gemini or Ollama</text>
+    <text x="970" y="594" fill="#25594f">Rule-based review</text><text x="970" y="620" fill="#25594f">without a model</text>
+  </g>
+</svg>

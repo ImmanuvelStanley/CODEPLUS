@@ -5,7 +5,7 @@
   <a href="https://github.com/ImmanuvelStanley/CODEPLUS/actions/workflows/checks.yml"><img alt="Build and tests" src="https://github.com/ImmanuvelStanley/CODEPLUS/actions/workflows/checks.yml/badge.svg?branch=main"></a>
   <img alt="Node.js 22" src="https://img.shields.io/badge/Node.js-22-19644e">
   <img alt="React 19" src="https://img.shields.io/badge/React-19-5d43da">
-  <p><a href="https://codeplus-two.vercel.app/"><strong>Open CodePlus ↗</strong></a> · <a href="#review-a-snippet">Try an example</a> · <a href="#quick-start">Quick start</a> · <a href="#review-a-file">CLI</a> · <a href="docs/architecture.md">Architecture</a> · <a href="docs/deployment.md">Deployment</a></p>
+  <p><a href="https://codeplus-two.vercel.app/"><strong>Open CodePlus ↗</strong></a> · <a href="#review-a-snippet">Try an example</a> · <a href="#quick-start">Quick start</a> · <a href="#review-a-file">CLI</a> · <a href="#architecture">Architecture</a> · <a href="docs/deployment.md">Deployment</a></p>
 </div>
 
 ## Review a snippet
@@ -31,7 +31,15 @@
 - **Export** offers Markdown, unified diffs, clipboard actions and a sharing dialog.
 - CodePlus follows your device’s reduced-motion preference.
 
-The web app and command line use the same review service. When no provider is configured, the default review runs local rules. A **Local checks** label identifies that fallback. Treat scores and complexity estimates as suggestions and verify changes with tests.
+Treat scores and complexity estimates as suggestions and verify changes with tests.
+
+## Architecture
+
+The React workspace sends code to Express. The CLI calls the same review engine directly unless you pass `--api-url`. If no model is available, the engine runs a rule-based review labelled **Local checks**.
+
+[![CodePlus architecture showing the web and CLI paths to the review engine, GitHub imports, review storage, AI providers and local checks.](docs/codeplus-architecture.svg)](docs/codeplus-architecture.svg)
+
+[Follow a review request](docs/architecture.md#browser-review-flow) · [Explore the API](docs/architecture.md#api-overview) · [Deployment options](docs/deployment.md#deployment-options)
 
 ## Quick start
 
